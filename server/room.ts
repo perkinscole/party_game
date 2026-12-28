@@ -2,8 +2,9 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   BUTTONS, CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES, MAX_NAME, MAX_PLAYERS,
 } from '../shared/protocol.ts';
+import { FILL_TO, NEEDS } from '../shared/tuning.ts';
 import type {
-  HostToServer, PhoneToServer, PlayerInfo, ServerToHost, ServerToPhone,
+  Game, HostToServer, PhoneToServer, PlayerInfo, ServerToHost, ServerToPhone,
 } from '../shared/protocol.ts';
 import { Bot, BOT_NAMES } from './bots.ts';
 import type { Content } from './content.ts';
@@ -94,7 +95,7 @@ export class Room {
     if (socket !== this.host) return;
     switch (msg.t) {
       case 'addBot': return this.addBot();
-      case 'start': return this.show.start();
+      case 'start': return this.start(msg.game, msg.turns);
       case 'skip': return this.show.skip();
       case 'stop': return this.show.stop();
       case 'brawlOver': return this.show.brawlOver(msg);
@@ -119,6 +120,10 @@ export class Room {
       this.toHost({ t: 'move', id: player.id, x: axis(msg.x), y: axis(msg.y) });
     } else if (msg.t === 'button' && BUTTONS.includes(msg.button)) {
       this.toHost({ t: 'button', id: player.id, button: msg.button, down: msg.down === true });
+    } else if (msg.t === 'tap') {
+      if (this.show.tap(player.id)) this.toHost({ t: 'button', id: player.id, button: 'punch', down: true });
+    } else if (msg.t === 'menu') {
+      this.show.pick(player.id, msg.key, msg.choice);
     } else if (msg.t === 'answer') {
       this.show.answer(player.id, msg.key, msg.text);
     } else if (msg.t === 'vote') {
@@ -139,6 +144,15 @@ export class Room {
     player.lostAt = Date.now();
     this.toHost({ t: 'player', player: info(player) });
     this.show.playersChanged();
+  }
+
+  /** One person can try any game. Bots fill in when there are too few players. */
+  private start(game: Game, turns: number): void {
+    if (!this.show.inLobby || !Object.hasOwn(NEEDS, game) || !this.players.size) return;
+    if (this.players.size < NEEDS[game]) {
+      while (this.players.size < FILL_TO) this.addBot();
+    }
+    this.show.start(game, turns);
   }
 
   private addBot(): void {

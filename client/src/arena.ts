@@ -1,7 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import type { Button, PlayerInfo } from '../../shared/protocol.ts';
+import type { BoardState, Button, Duel, PlayerInfo } from '../../shared/protocol.ts';
 import { COOLDOWN_MS, FULL_CHARGE_MS, SOIL_MS } from '../../shared/tuning.ts';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BoardView, SIZE } from './board.ts';
+import type { BoardEvents, MoveScene } from './board.ts';
 import { Character } from './character.ts';
 import { buildSets, RADIUS, seat } from './sets.ts';
 import type { Set3D, Setting } from './sets.ts';
@@ -63,7 +69,7 @@ interface Puff {
 /** Busy guests stare at their phones, and happy ones hop. */
 export type Mood = 'busy' | 'idle' | 'happy';
 
-export interface ArenaEvents {
+export interface ArenaEvents extends BoardEvents {
   fell(id: number): void;
   farted(power: number): void;
   hit(): void;
@@ -71,7 +77,7 @@ export interface ArenaEvents {
   jumped(): void;
   landed(): void;
   banner(text: string, ms?: number): void;
-  over(round: number, order: number[], dunks: [number, number][]): void;
+  over(order: number[], dunks: [number, number][]): void;
 }
 
 export class Arena {
@@ -84,10 +90,15 @@ export class Arena {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer;
+  private bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.45, 1);
+  /** Neon glow. Turn it off if the computer struggles. */
+  glow = true;
   private actors = new Map<number, Actor>();
   private puffs: Puff[] = [];
   private puffMesh: THREE.InstancedMesh;
   private sets = buildSets();
+  private view: BoardView;
   private setting: Setting = 'island';
   private skyLight = new THREE.HemisphereLight();
   private sunLight = new THREE.DirectionalLight();
@@ -100,23 +111,32 @@ export class Arena {
   private current: Brawl | null = null;
   private lastCount = 0;
   private time = 0;
+  /** From 0 for the whole board to 1 for the slapping ring. */
+  private zoom = 0;
   private events: ArenaEvents;
 
   private constructor(canvas: HTMLCanvasElement, events: ArenaEvents) {
     this.events = events;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
+    this.composer = new EffectComposer(
+      this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+    );
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
 
     this.puffMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshToonMaterial({ transparent: true, opacity: 0.85, depthWrite: false }),
+      new THREE.MeshPhongMaterial({ transparent: true, opacity: 0.85, depthWrite: false, shininess: 90 }),
       PUFFS,
     );
     this.puffMesh.frustumCulled = false;
     this.puffMesh.count = 0;
     this.scene.add(this.puffMesh);
 
+    this.view = new BoardView(this.sets.board, this.scene, events);
     this.buildStage();
     this.go('island');
     addEventListener('resize', () => this.resize());
@@ -141,7 +161,7 @@ export class Arena {
       };
       this.actors.set(info.id, actor);
       // Someone who joins during a brawl waits for the next round.
-      if (this.current || this.setting === 'dinner') this.bench(actor);
+      if (this.current || this.setting === 'dinner' || this.setting === 'board') this.bench(actor);
       else this.drop(actor);
     } else {
       actor.info = info;
@@ -160,6 +180,7 @@ export class Arena {
     this.scene.remove(actor.look.root);
     actor.look.dispose();
     this.actors.delete(id);
+    this.view.remove(id);
     if (this.current && actor.alive) this.current.dead.push(id);
   }
 
@@ -171,6 +192,10 @@ export class Arena {
   button(id: number, button: Button, down: boolean): void {
     const actor = this.actors.get(id);
     if (!actor) return;
+    if (this.setting === 'board') {
+      if (down && button === 'punch') this.slap(actor);
+      return;
+    }
     if (!actor.alive) {
       if (down) this.events.farted(Math.random() * 0.5); // The dead may heckle.
       return;
@@ -190,6 +215,18 @@ export class Arena {
       actor.chargeFrom = null;
       if (!this.frozen()) this.launch(actor, power);
     }
+  }
+
+  /** One slap in a duel on the board. */
+  private slap(actor: Actor): void {
+    actor.look.punch();
+    this.events.hit();
+    const pose = this.view.pose(actor.info.id);
+    if (!pose) return;
+    const x = Math.sin(pose.facing);
+    const z = Math.cos(pose.facing);
+    const at = { x: pose.x + x * 1.1, y: pose.y, z: pose.z + z * 1.1 };
+    for (let i = 0; i < 3; i++) this.puff(at, i ? GOO.blood : GOO.tooth, x, z, 0.22, true);
   }
 
   private punch(actor: Actor): void {
@@ -228,6 +265,7 @@ export class Arena {
   /** Moves everyone to another place. */
   private go(setting: Setting): void {
     this.setting = setting;
+    if (setting !== 'board') this.view.leave();
     for (const [name, set] of Object.entries(this.sets)) set.group.visible = name === setting;
     const { background, sky, sun } = this.set3d;
     this.scene.background = new THREE.Color(background);
@@ -238,6 +276,24 @@ export class Arena {
     this.sunLight.intensity = sun[1];
     this.puffs = [];
     this.resize();
+  }
+
+  /** A small picture of an empty place, for the main menu. */
+  snapshot(setting: Setting): string {
+    const before = this.setting;
+    this.go(setting);
+    for (const actor of this.actors.values()) actor.look.root.visible = false;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(480, 270, false);
+    this.camera.clearViewOffset();
+    this.camera.aspect = 480 / 270;
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    const picture = this.renderer.domElement.toDataURL('image/jpeg', 0.85);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    for (const actor of this.actors.values()) actor.look.root.visible = actor.alive;
+    this.go(before);
+    return picture;
   }
 
   /** Everyone runs free and respawns forever on a full plate. */
@@ -259,6 +315,16 @@ export class Arena {
     this.current = null;
     this.go('dinner');
     for (const actor of this.actors.values()) this.bench(actor);
+  }
+
+  /** Everyone stands, hops or slaps on the board. */
+  board(state: BoardState, move: MoveScene | null, duels: Duel[]): void {
+    if (this.setting !== 'board') {
+      this.current = null;
+      this.go('board');
+      for (const actor of this.actors.values()) this.bench(actor);
+    }
+    this.view.update(state, move, duels);
   }
 
   brawl(ids: number[], round: number, rounds: number): void {
@@ -472,7 +538,7 @@ export class Arena {
     } else if (brawl.overAt && this.time > brawl.overAt) {
       brawl.overAt = Infinity;
       const order = [...alive.map((a) => a.info.id), ...brawl.dead.toReversed()];
-      this.events.over(brawl.round, [...new Set(order)], [...brawl.dunks]);
+      this.events.over([...new Set(order)], [...brawl.dunks]);
     }
   }
 
@@ -522,6 +588,7 @@ export class Arena {
 
   private draw(passed: number): void {
     if (this.setting === 'dinner') this.drawGuests(passed);
+    if (this.setting === 'board') this.drawBoard(passed);
     for (const actor of this.actors.values()) {
       if (!actor.alive) continue;
       const at = actor.body.translation();
@@ -533,7 +600,24 @@ export class Arena {
     }
     this.drawPuffs(passed);
     this.set3d.tick(passed, this.time);
-    this.renderer.render(this.scene, this.camera);
+    if (this.glow) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  private drawBoard(passed: number): void {
+    this.view.tick(passed, performance.now());
+    for (const actor of this.actors.values()) {
+      const pose = this.view.pose(actor.info.id);
+      actor.look.root.visible = Boolean(pose);
+      if (!pose) continue;
+      actor.look.root.position.set(pose.x, pose.y, pose.z);
+      actor.look.root.scale.setScalar(SIZE);
+      actor.look.animate(passed, pose.facing, pose.speed, 0);
+      actor.look.liftName(pose.lift);
+    }
+    // Lean in for a slapping.
+    this.zoom += ((this.view.dueling ? 1 : 0) - this.zoom) * Math.min(1, passed * 3);
+    this.aim();
   }
 
   private drawGuests(passed: number): void {
@@ -544,6 +628,7 @@ export class Arena {
       const hop = mood === 'happy' ? Math.abs(Math.sin(this.time * 7 + i)) * 0.7 : 0;
       actor.look.root.visible = true;
       actor.look.root.position.set(x, y + hop, z);
+      actor.look.root.scale.setScalar(1);
       actor.look.animate(passed, 0, 0, 0);
       actor.look.nod(mood === 'busy' ? 0.42 + Math.sin(this.time * 5 + i * 2) * 0.05 : 0);
       // Neighbors' names take turns being high and low, so they do not overlap.
@@ -561,6 +646,7 @@ export class Arena {
     actor.soiledUntil = 0;
     actor.hitBy = null;
     actor.look.root.visible = true;
+    actor.look.root.scale.setScalar(1);
     actor.look.liftName(0);
     actor.body.setEnabled(true);
     actor.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -640,12 +726,24 @@ export class Arena {
 
   private resize(): void {
     this.renderer.setSize(innerWidth, innerHeight, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(innerWidth, innerHeight);
+    // The glow is blurry anyway, so half the size looks the same and costs a quarter.
+    this.bloom.setSize(innerWidth / 2, innerHeight / 2);
     this.camera.aspect = innerWidth / innerHeight;
+    this.aim();
+    this.camera.updateProjectionMatrix();
+  }
+
+  private aim(): void {
     // Pull back on narrow windows so the whole plate stays in view.
     const back = Math.max(1, 1.6 / this.camera.aspect);
     const { at, look } = this.set3d.camera;
-    this.camera.position.set(at[0], at[1] * back, at[2] * back);
+    const near = this.setting === 'board' ? 1 - this.zoom * 0.42 : 1;
+    this.camera.position.set(at[0], at[1] * back * near, at[2] * back * near);
     this.camera.lookAt(...look);
-    this.camera.updateProjectionMatrix();
+    // The list of players covers the right side of the board, so slide the board out from under it.
+    if (this.setting === 'board') this.camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.095, 0, innerWidth, innerHeight);
+    else this.camera.clearViewOffset();
   }
 }

@@ -7,7 +7,7 @@ export const BOT_NAMES = [
 ];
 
 /**
- * A fake phone that writes and votes. Its fighting is done on the big screen,
+ * A fake phone that writes, votes, rolls and slaps. Its fighting is done on the big screen,
  * which is the only place that knows where everyone stands.
  */
 export class Bot implements Socket {
@@ -29,11 +29,27 @@ export class Bot implements Socket {
       this.later(screen.msLeft, { t: 'answer', key: screen.key, text: pick(this.answers) ?? 'Butts' });
     } else if (screen.kind === 'vote') {
       this.later(screen.msLeft, { t: 'vote', key: screen.key, choice: pick(screen.options)!.choice });
+    } else if (screen.kind === 'menu') {
+      // Only turning a shop down comes without a note. Bots save up for kidneys half the time.
+      const no = screen.options.find((o) => !o.note);
+      const { choice } = no && Math.random() < 0.5 ? no : pick(screen.options)!;
+      this.later(screen.msLeft, { t: 'menu', key: screen.key, choice });
+    } else if (screen.kind === 'mash') {
+      this.mash(Date.now() + screen.startsIn, Date.now() + screen.msLeft);
     }
   }
 
   close(): void {
     clearTimeout(this.timer);
+  }
+
+  /** Slaps about as fast as a person who has had a drink. */
+  private mash(from: number, until: number): void {
+    const wait = Math.max(0, from - Date.now()) + 110 + Math.random() * 130;
+    this.timer = setTimeout(() => {
+      this.room.fromPhone(this, { t: 'tap' });
+      if (Date.now() < until) this.mash(from, until);
+    }, wait);
   }
 
   /** Answers after a short think, well inside the time limit. */

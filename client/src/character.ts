@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { chrome, gloss, matte } from './look.ts';
 import type { PlayerInfo } from '../../shared/protocol.ts';
 
 const INK = '#1d1326';
 const HEAD_Y = 0.42;
 const HEAD_R = 0.68;
-const NAME_Y = 1.65;
+const NAME_Y = 2;
 const PUNCH_SECONDS = 0.3;
 
 const headShape = new THREE.SphereGeometry(HEAD_R, 32, 24);
@@ -15,14 +16,23 @@ const handShape = new THREE.SphereGeometry(0.17, 16, 12);
 const faceShape = new THREE.SphereGeometry(
   HEAD_R + 0.012, 32, 32, Math.PI / 2 - 0.85, 1.7, Math.PI / 2 - 0.85, 1.7,
 );
-const outline = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-const dark = new THREE.MeshToonMaterial({ color: INK });
+const spikeShape = new THREE.ConeGeometry(0.17, 0.5, 10);
+const tipShape = new THREE.ConeGeometry(0.072, 0.21, 10);
+const bandShape = new THREE.TorusGeometry(HEAD_R + 0.03, 0.055, 10, 40, Math.PI);
+const cupShape = new THREE.CylinderGeometry(0.2, 0.2, 0.16, 20);
+const capShape = new THREE.SphereGeometry(HEAD_R + 0.05, 28, 12, 0, Math.PI * 2, 0, 1.15);
+const brimShape = new THREE.CylinderGeometry(0.42, 0.42, 0.06, 24);
+const soleShape = new THREE.SphereGeometry(0.24, 16, 8);
+const dark = gloss('#22222e');
+const white = matte('#f2f4fa');
+const metal = chrome();
+const bleach = matte('#ffe58a');
 
 /** A big-headed blob wearing the face its player drew. */
 export class Character {
   readonly root = new THREE.Group();
   private figure = new THREE.Group();
-  private skin: THREE.MeshToonMaterial;
+  private skin: THREE.MeshPhongMaterial;
   private faceCanvas = document.createElement('canvas');
   private faceTexture: THREE.CanvasTexture;
   private faceMaterial: THREE.MeshBasicMaterial;
@@ -39,14 +49,22 @@ export class Character {
 
   constructor(info: PlayerInfo) {
     this.info = info;
-    this.skin = new THREE.MeshToonMaterial({ color: info.color });
+    this.skin = gloss(info.color, { reflectivity: 0.14 });
 
-    const head = this.part(headShape, this.skin, 0, HEAD_Y, 0, 1.06);
-    this.part(bodyShape, this.skin, 0, -0.35, 0, 1.08);
+    const head = this.part(headShape, this.skin, 0, HEAD_Y, 0);
+    this.part(bodyShape, this.skin, 0, -0.35, 0);
     for (const side of [-1, 1]) {
-      this.feet.push(this.part(footShape, dark, side * 0.24, -0.8, 0.05));
-      this.hands.push(this.part(handShape, this.skin, side * 0.58, -0.25, 0.1, 1.18));
+      const shoe = this.part(footShape, dark, side * 0.24, -0.8, 0.05);
+      shoe.scale.set(1.15, 0.9, 1.45);
+      const sole = new THREE.Mesh(soleShape, white);
+      sole.position.y = -0.1;
+      sole.scale.set(0.95, 0.42, 0.95);
+      shoe.add(sole);
+      this.feet.push(shoe);
+      this.hands.push(this.part(handShape, dark, side * 0.58, -0.25, 0.1));
     }
+
+    this.dress(head, info.id);
 
     this.faceCanvas.width = this.faceCanvas.height = 256;
     this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
@@ -134,17 +152,58 @@ export class Character {
     }
   }
 
-  private part(
-    shape: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, edge = 0,
-  ): THREE.Mesh {
+  /** The four haircuts of 2001: frosted spikes, headphones, a backwards cap and a mohawk. */
+  private dress(head: THREE.Mesh, id: number): void {
+    const on = (shape: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(shape, material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      head.add(mesh);
+      return mesh;
+    };
+    const spike = (tiltX: number, tiltZ: number, long: number) => {
+      const hair = on(spikeShape, dark, 0, 0, 0);
+      const up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tiltX, 0, tiltZ));
+      hair.position.copy(up).multiplyScalar(HEAD_R + 0.17 * long);
+      hair.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      hair.scale.y = long;
+      const tip = new THREE.Mesh(tipShape, bleach);
+      tip.position.y = 0.148;
+      hair.add(tip);
+    };
+    switch (id % 4) {
+      case 0:
+        for (const [x, z] of [[0.1, 0], [0.1, 0.5], [0.1, -0.5], [-0.4, 0.28], [-0.4, -0.28], [-0.75, 0], [-0.7, 0.6], [-0.7, -0.6]]) {
+          spike(x, z, 1);
+        }
+        break;
+      case 1:
+        on(bandShape, metal, 0, 0, 0);
+        for (const side of [-1, 1]) {
+          const cup = on(cupShape, dark, side * (HEAD_R + 0.03), 0, 0);
+          cup.rotation.z = Math.PI / 2;
+          const plate = new THREE.Mesh(cupShape, metal);
+          plate.scale.set(0.6, 1.15, 0.6);
+          cup.add(plate);
+        }
+        break;
+      case 2: {
+        const cap = on(capShape, dark, 0, 0.02, 0);
+        cap.rotation.x = -0.25;
+        const brim = on(brimShape, white, 0, 0.18, -0.72);
+        brim.rotation.x = -0.25;
+        brim.scale.z = 0.8;
+        break;
+      }
+      default:
+        for (let i = 0; i < 6; i++) spike(0.35 - i * 0.32, 0, 1.35);
+    }
+  }
+
+  private part(shape: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
     const mesh = new THREE.Mesh(shape, material);
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
-    if (edge) {
-      const line = new THREE.Mesh(shape, outline);
-      line.scale.setScalar(edge);
-      mesh.add(line);
-    }
     this.figure.add(mesh);
     return mesh;
   }
@@ -152,7 +211,7 @@ export class Character {
   private drawLabel(): void {
     const ctx = this.label.getContext('2d')!;
     ctx.clearRect(0, 0, 512, 96);
-    ctx.font = '700 60px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif';
+    ctx.font = 'italic 56px "Russo One", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
