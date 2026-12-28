@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.12"
   },
   "scripts": {
-    "start": "vite build --logLevel warn && node server/main.ts",
-    "bots": "node scripts/bots.ts",
+    "start": "npm run build && node build/main.js",
+    "build": "vite build --logLevel warn && vite build --config vite.server.config.ts --logLevel warn",
+    "bots": "node build/bots.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

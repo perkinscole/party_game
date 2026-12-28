@@ -6,7 +6,7 @@ A rude 3D party game for up to 15 people. One computer runs the game on a big sc
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22.18 or newer on the computer that runs the game.
+You need [Node.js](https://nodejs.org) 22.12 or newer on the computer that runs the game.
 
 ```sh
 npm install
