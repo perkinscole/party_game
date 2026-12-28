@@ -44,9 +44,6 @@ export function createApp(room: Room, distDir: string): Server {
     } catch {
       return reply(400, 'text/plain', 'Bad address');
     }
-    if (path === '/api/room' && isThisComputer(req)) {
-      return reply(200, 'application/json', JSON.stringify({ code: room.code }));
-    }
     if (path === '/') path = '/index.html';
     if (path === '/host') path = '/host.html';
     const file = normalize(join(distDir, path));

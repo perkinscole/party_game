@@ -83,7 +83,8 @@ export class Character {
     image.src = info.face;
   }
 
-  animate(passed: number, facing: number, speed: number): void {
+  /** Swell shows how much gas is held: 1 is a full charge, and more is trouble. */
+  animate(passed: number, facing: number, speed: number, swell: number): void {
     const turn = Math.atan2(Math.sin(facing - this.figure.rotation.y), Math.cos(facing - this.figure.rotation.y));
     this.figure.rotation.y += turn * Math.min(1, passed * 14);
     const effort = Math.min(1, speed / 7);
@@ -105,7 +106,8 @@ export class Character {
     this.figure.rotation.z = Math.sin(this.stride) * 0.12 * effort;
     this.figure.rotation.x = effort * 0.14;
     const breath = Math.sin(this.stride) * 0.02 * (1 - effort);
-    this.figure.scale.set(1 - breath, 1 + breath, 1 - breath);
+    const wide = 1 + swell * 0.28 + (swell > 1 ? Math.random() * 0.12 : 0);
+    this.figure.scale.set(wide - breath, 1 + breath, wide - breath);
   }
 
   /** Throws a fist, swapping hands each time. */

@@ -31,11 +31,12 @@ function fade(ctx: AudioContext, loud: number, seconds: number): GainNode {
   return gain;
 }
 
-export function playFart(): void {
+/** Power runs from 0 for a squeak to 1 for a disaster. */
+export function playFart(power: number): void {
   if (audio?.state !== 'running') return;
   const now = audio.currentTime;
-  const seconds = 0.2 + Math.random() * 0.45;
-  const pitch = 65 + Math.random() * 70;
+  const seconds = 0.15 + power * 0.6 + Math.random() * 0.15;
+  const pitch = 135 - power * 80 + Math.random() * 25;
 
   const buzz = audio.createOscillator();
   buzz.type = 'sawtooth';
@@ -54,7 +55,7 @@ export function playFart(): void {
   muffle.type = 'lowpass';
   muffle.frequency.value = 500 + Math.random() * 500;
   muffle.Q.value = 6;
-  buzz.connect(muffle).connect(fade(audio, 0.22, seconds));
+  buzz.connect(muffle).connect(fade(audio, 0.14 + power * 0.14, seconds));
   for (const node of [buzz, flutter]) {
     node.start(now);
     node.stop(now + seconds);
@@ -132,18 +133,29 @@ const KAZOO = [60, 0, 64, 67, 0, 67, 66, 67, 69, 0, 65, 0, 60, 0, 0, 0, 62, 0, 6
 
 let music: GainNode | null = null;
 let musicOn = true;
+let inLobby = true;
 let nextNote = 0;
 let noteIndex = 0;
 
+function setVolume(): void {
+  if (audio && music) music.gain.setTargetAtTime(musicOn && inLobby ? 1 : 0, audio.currentTime, 0.05);
+}
+
 export function toggleMusic(): void {
   musicOn = !musicOn;
-  if (audio && music) music.gain.setTargetAtTime(musicOn ? 1 : 0, audio.currentTime, 0.05);
+  setVolume();
+}
+
+/** The band only plays in the lobby. */
+export function setLobbyMusic(on: boolean): void {
+  inLobby = on;
+  setVolume();
 }
 
 function startMusic(): void {
   if (!audio || music) return;
   music = audio.createGain();
-  music.gain.value = musicOn ? 1 : 0;
+  music.gain.value = musicOn && inLobby ? 1 : 0;
   music.connect(audio.destination);
   nextNote = audio.currentTime + 0.1;
   // Browsers slow timers down in the background, so schedule well ahead.

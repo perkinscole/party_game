@@ -1,8 +1,8 @@
 import {
-  BUTTONS, CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES,
+  CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES,
 } from '../../shared/protocol.ts';
-import type { PhoneToServer, ServerToPhone } from '../../shared/protocol.ts';
-import { COOLDOWN_MS } from '../../shared/tuning.ts';
+import type { PhoneScreen, PhoneToServer, ServerToPhone } from '../../shared/protocol.ts';
+import { COOLDOWN_MS, FULL_CHARGE_MS, SOIL_MS } from '../../shared/tuning.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const joinForm = $<HTMLFormElement>('join');
@@ -15,6 +15,10 @@ const statusText = $('status');
 const stick = $('stick');
 const knob = $('knob');
 const over = $('over');
+const wait = $('wait');
+const write = $<HTMLFormElement>('write');
+const vote = $('vote');
+const answer = $<HTMLTextAreaElement>('answer');
 
 // Private browsing can refuse storage. The game still works, but a reload loses the player.
 function load(key: string): string {
@@ -35,7 +39,7 @@ codeInput.value = (new URLSearchParams(location.search).get('code') ?? '').toUpp
 nameInput.value = load('name');
 
 function show(screen: HTMLElement): void {
-  for (const el of [joinForm, pad, over]) el.hidden = el !== screen;
+  for (const el of [joinForm, pad, wait, write, vote, over]) el.hidden = el !== screen;
 }
 
 function connect(first: Extract<PhoneToServer, { t: 'join' }>): void {
@@ -73,7 +77,6 @@ function receive(msg: ServerToPhone): void {
     document.documentElement.style.setProperty('--me', msg.color);
     $('me').textContent = msg.name;
     statusText.textContent = '';
-    show(pad);
   } else if (msg.t === 'refused') {
     // Also reached when the game was restarted while this phone was away.
     joined = false;
@@ -83,6 +86,8 @@ function receive(msg: ServerToPhone): void {
     errorText.textContent = resuming ? '' : msg.reason;
     resuming = false;
     show(joinForm);
+  } else if (msg.t === 'screen') {
+    showScreen(msg.screen);
   } else if (msg.t === 'fell') {
     navigator.vibrate?.(250);
     document.body.classList.remove('hit');
@@ -90,6 +95,60 @@ function receive(msg: ServerToPhone): void {
     document.body.classList.add('hit');
   }
 }
+
+let current: PhoneScreen = { kind: 'pad', dead: false };
+
+function showScreen(screen: PhoneScreen): void {
+  // After a reconnect the same question arrives again. Keep what was typed.
+  const typing = screen.kind === 'write' && current.kind === 'write'
+    && screen.key === current.key && screen.prompt === current.prompt;
+  current = screen;
+  if (screen.kind === 'pad') {
+    statusText.textContent = screen.dead ? 'Dead. Heckle with farts.' : '';
+    show(pad);
+    return;
+  }
+  // The stick may be held when the screen changes, and its release would never arrive.
+  letGo();
+  if (screen.kind === 'wait') {
+    $('wait-text').textContent = screen.text;
+    show(wait);
+  } else if (screen.kind === 'write') {
+    $('write-prompt').textContent = screen.prompt;
+    $('write-count').textContent = screen.of > 1 ? `${screen.number} of ${screen.of}` : 'Say something awful';
+    if (!typing) answer.value = '';
+    show(write);
+    startClock(write, screen.msLeft);
+  } else {
+    $('vote-prompt').textContent = screen.prompt;
+    $('options').replaceChildren(...screen.options.map(({ choice, text }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.addEventListener('click', () => send({ t: 'vote', key: screen.key, choice }));
+      return button;
+    }));
+    show(vote);
+    startClock(vote, screen.msLeft);
+  }
+}
+
+function startClock(page: HTMLElement, msLeft: number): void {
+  page.querySelector('.clock i')!.animate(
+    [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: msLeft, fill: 'forwards' },
+  );
+}
+
+write.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (current.kind !== 'write' || !answer.value.trim()) return;
+  send({ t: 'answer', key: current.key, text: answer.value });
+});
+answer.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  write.requestSubmit();
+});
 
 function finish(text: string): void {
   joined = false;
@@ -232,16 +291,54 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
   });
 }
 
-for (const button of BUTTONS) {
+for (const button of ['punch', 'jump'] as const) {
   let readyAt = 0;
   $(button).addEventListener('pointerdown', () => {
     if (performance.now() < readyAt) return;
     readyAt = performance.now() + COOLDOWN_MS[button];
-    send({ t: 'press', button });
-    navigator.vibrate?.(button === 'fart' ? 60 : 25);
+    send({ t: 'button', button, down: true });
+    navigator.vibrate?.(25);
     $(button).classList.add('resting');
     setTimeout(() => $(button).classList.remove('resting'), COOLDOWN_MS[button]);
   });
+}
+
+// The big screen decides what a fart does. This meter only mirrors it.
+const fart = $('fart');
+const gas = $('gas');
+let charge: Animation | null = null;
+let soilTimer = 0;
+let fartPointer: number | null = null;
+
+fart.addEventListener('pointerdown', (event) => {
+  if (fartPointer !== null) return;
+  fartPointer = event.pointerId;
+  fart.setPointerCapture(event.pointerId);
+  send({ t: 'button', button: 'fart', down: true });
+  charge = gas.animate([{ top: '100%' }, { top: '0%' }], { duration: FULL_CHARGE_MS, fill: 'forwards' });
+  soilTimer = window.setTimeout(() => {
+    fart.classList.add('soiled');
+    navigator.vibrate?.([80, 40, 200]);
+    window.setTimeout(() => fart.classList.remove('soiled'), 1500);
+  }, SOIL_MS);
+});
+function releaseFart(): void {
+  if (fartPointer === null) return;
+  fartPointer = null;
+  clearTimeout(soilTimer);
+  charge?.cancel();
+  send({ t: 'button', button: 'fart', down: false });
+}
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  fart.addEventListener(type, (event) => {
+    if (event.pointerId === fartPointer) releaseFart();
+  });
+}
+
+function letGo(): void {
+  stickPointer = null;
+  setStick(0, 0);
+  releaseFart();
 }
 
 // iPhones otherwise zoom on a double tap or pinch in the middle of a fight.

@@ -2,7 +2,10 @@
 
 A rude 3D party game for up to 15 people. One computer runs the game on a big screen, and everyone plays from their phone's browser.
 
-**Now playable:** joining and running around. Players join with a game code, draw a face, then punch, jump and fart each other into a giant toilet.
+**Now playable:** a short show with two minigames and a final scoreboard. Teeth are the score.
+
+- **Say Something Awful:** finish a filthy prompt, then vote for the funniest answer. Needs three players or bots.
+- **Gas Attack:** hold the button to build gas, let go to launch, and knock everyone off the shrinking plate into the toilet. Punching and jumping help.
 
 ## Play
 
@@ -18,7 +21,9 @@ The big screen opens in your browser. Phones on the same Wi-Fi scan the QR code,
 - **M** turns the music off and on.
 - **H** hides the join panel.
 - Clicking a player's name removes them.
-- To try it alone, run `npm run bots -- 14` in a second terminal.
+- **Add a bot** fills empty seats, so you can try it alone. Bots leave when a full game needs their seat.
+- During a show, **Skip** moves on and **End show** goes back to the lobby.
+- Add your own prompts to `content/prompts.txt` and restart the game.
 - To use another port, set `PORT`.
 
 ### If a phone can't connect
@@ -31,9 +36,10 @@ The big screen opens in your browser. Phones on the same Wi-Fi scan the QR code,
 
 | Folder | What is in it |
 | --- | --- |
-| `server/` | Serves the pages and holds the game code, players and reconnects |
-| `client/src/phone.ts` | The phone page: joining, face drawing, stick and button |
-| `client/src/host.ts`, `arena.ts`, `character.ts` | The big screen: 3D, physics and sound |
+| `server/` | Serves the pages and holds the game code, players, reconnects, rounds and scores |
+| `content/` | Prompts and bot answers, one per line |
+| `client/src/phone.ts` | The phone page: joining, face drawing, controls, writing and voting |
+| `client/src/host.ts`, `stage.ts`, `arena.ts`, `character.ts` | The big screen: cards, 3D, physics and sound |
 | `shared/` | The messages they send each other |
 
 The big screen runs the physics. Phones send only stick moves and button presses. The big screen page opens only on the computer that runs the game.

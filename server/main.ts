@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { createApp } from './app.ts';
+import { loadContent } from './content.ts';
 import { lanAddresses } from './lan.ts';
 import { makeCode, Room } from './room.ts';
 
 const port = Number(process.env.PORT ?? 3000);
 const urls = lanAddresses().map((address) => `http://${address}:${port}`);
-const room = new Room(makeCode(), urls);
+const room = new Room(makeCode(), urls, loadContent(resolve(import.meta.dirname, '../content')));
 const server = createApp(room, resolve(import.meta.dirname, '../dist'));
 
 server.on('error', (err: NodeJS.ErrnoException) => {
