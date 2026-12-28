@@ -19,12 +19,13 @@ npm start
 
 The big screen opens in your browser. Phones on the same Wi-Fi scan the QR code, or open the address shown and type the game code. Click the big screen once to turn on sound. Browsers do not allow it before that.
 
+- The **main menu** starts the main game, which is the board with a minigame after every turn, or any minigame on its own. Click a card, or use the arrow keys and Enter. If you are short of players, bots fill in, so one person can try everything. Press **R** on the final scoreboard to play the same game again.
 - **M** turns the music off and on.
 - **G** turns the neon glow off and on. Turn it off if the game runs choppy.
-- **H** hides the join panel.
+- **H** hides the menu.
 - Clicking a player's name removes them.
 - **Add a bot** fills empty seats, so you can try it alone. Bots leave when a full game needs their seat.
-- During a show, **Skip** moves on and **End show** goes back to the lobby.
+- During a show, **Skip** moves on and **Main menu** goes back to the start.
 - Add your own prompts to `content/prompts.txt` and restart the game.
 - To use another port, set `PORT`.
 

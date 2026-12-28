@@ -41,7 +41,7 @@ h1, h2, #code, #banner, .timer, #count, .stamp, .slaps, .versus {
 #help { font-size: .75em; color: #9fb2d8; }
 #help summary { cursor: pointer; }
 #help p { margin-top: .5em; }
-body.hide-lobby #lobby, body.hide-lobby #keys { display: none; }
+body.hide-lobby #lobby, body.hide-lobby #keys, body.hide-lobby #menu { display: none; }
 
 #lobby button, #corner button, #sound {
   color: var(--ink); background: var(--hot); border: 0; cursor: pointer; padding: .42em 1em;
@@ -51,12 +51,28 @@ body.hide-lobby #lobby, body.hide-lobby #keys { display: none; }
 #lobby button:hover, #corner button:hover { filter: brightness(1.15); }
 #lobby button:disabled { filter: grayscale(1) brightness(.6); cursor: default; }
 #lobby button:focus-visible, #corner button:focus-visible, #players button:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
-#lobby #start { width: 100%; font-size: 1.15em; }
 #lobby #add-bot { width: 100%; background: var(--chrome); font-size: .82em; }
-#length { display: flex; align-items: center; gap: .6em; text-transform: uppercase; font-size: .85em; }
-#turns { display: flex; gap: 3px; }
-#lobby #turns button { padding: .25em .75em; background: #33405f; color: #cfdcf7; }
-#lobby #turns button[aria-pressed="true"] { background: var(--lime); color: var(--ink); }
+
+/* The main menu: one big card for the board game and one for each minigame. */
+#menu { position: fixed; left: 50%; bottom: 3.6vw; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1.1vw; }
+.card { width: 13vw; min-width: 150px; transition: transform .12s; }
+.card.board { width: 16.5vw; min-width: 190px; }
+.card.selected { transform: translateY(-.7vw) scale(1.04); filter: drop-shadow(0 0 .7em var(--orange)); }
+.card .play {
+  display: block; position: relative; width: 100%; padding: 4px; border: 0; cursor: pointer; text-align: left; color: #fff;
+  background: linear-gradient(160deg, #8fa5cc, #2b3654 60%, #5b6d94); clip-path: var(--cut);
+}
+.card.selected .play { background: var(--hot); }
+.card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.card b { display: block; padding: .3em .7em 0; background: #0c1020; font: italic 400 1em/1.15 "Russo One", sans-serif; text-transform: uppercase; }
+.card.board b { font-size: 1.3em; }
+.card span { display: block; min-height: 2.9em; padding: .15em .85em .5em; background: #0c1020; font-size: .82em; line-height: 1.2; color: #b9c8e8; }
+.card .play:disabled { cursor: default; }
+.card .play:disabled img { filter: grayscale(1) brightness(.5); }
+.card .play:disabled span { color: #ffc72e; }
+.lengths { display: flex; gap: 3px; align-items: center; justify-content: center; margin-top: 5px; padding: 4px; font-size: .85em; text-transform: uppercase; background: rgb(10 13 24 / .82); }
+.lengths button { margin-left: 3px; padding: .15em .8em; border: 0; cursor: pointer; font: italic 400 1em "Russo One", sans-serif; background: #33405f; color: #cfdcf7; }
+.lengths button[aria-pressed="true"] { background: var(--lime); color: var(--ink); }
 
 #roster { position: fixed; right: 1.4vw; top: 1.4vw; width: 16.5vw; min-width: 190px; text-align: right; }
 #count { font-size: .85em; text-shadow: 0 0 8px #000; }
@@ -79,9 +95,9 @@ body.hide-lobby #lobby, body.hide-lobby #keys { display: none; }
   background: rgb(10 13 24 / .82); color: #b9c8e8; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
 }
 #notice { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 28px 40px; font-size: 1.6em; }
-#sound { position: fixed; left: 0; right: 0; bottom: 4.6vw; margin: auto; width: fit-content; font-size: 1.4em; animation: nudge .45s infinite alternate; }
+#sound { position: fixed; left: 0; right: 0; top: 1.6vw; margin: auto; width: fit-content; font-size: 1.4em; animation: nudge .45s infinite alternate; }
 @keyframes nudge { to { transform: scale(1.07); } }
-body.playing #lobby, body.playing #keys, body.playing #sound { display: none; }
+body.playing #lobby, body.playing #keys, body.playing #menu, body.playing #sound { display: none; }
 #corner { position: fixed; left: 1.4vw; bottom: 1.2vw; display: flex; gap: 10px; align-items: center; font-size: .75em; }
 #corner span { background: rgb(10 13 24 / .82); padding: 6px 16px; }
 #corner button { background: var(--chrome); }

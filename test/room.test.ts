@@ -164,3 +164,16 @@ test('the Wi-Fi address is listed before virtual and VPN ones', () => {
     docker0: v4('172.17.0.1'), 'vEthernet (WSL)': v4('192.168.240.1'), 'Wi-Fi': v4('192.168.1.20'),
   }), ['192.168.1.20', '192.168.240.1', '172.17.0.1']);
 });
+
+test('bots fill in when one person starts a game that needs more', async () => {
+  const screen = await host();
+  await phone({ name: 'Cole' });
+  await screen.next();
+  screen.send({ t: 'start', game: 'nonsense', turns: 5 });
+  screen.send({ t: 'start', game: 'polite', turns: 5 });
+  for (let i = 0; i < 3; i++) assert.equal((await screen.next()).player.bot, true);
+  // A second press while the game runs adds nobody.
+  screen.send({ t: 'start', game: 'polite', turns: 5 });
+  screen.send({ t: 'kick', id: 1 });
+  assert.equal((await screen.next()).t, 'left');
+});

@@ -5,6 +5,13 @@ import type { Duel, PlayerInfo, ShowState } from '../../shared/protocol.ts';
 import { SPACE_COLORS } from './board.ts';
 import type { Setting } from './sets.ts';
 
+/** What the main menu says about each game. */
+export const MENU = {
+  board: { title: 'Main game', text: 'Cross the board, win minigames and buy Golden Kidneys' },
+  polite: { title: 'Polite Company', text: 'Finish the sentence, then vote' },
+  gas: { title: 'Gas Attack', text: 'Fart rivals off a shrinking plate' },
+} as const;
+
 const RULES = {
   board: {
     title: 'The body',
@@ -14,12 +21,12 @@ const RULES = {
   polite: {
     title: 'Polite Company',
     rules: 'Finish the sentence on your phone. The table votes for its favorite.',
-    pays: 'Every vote pays cash, and cash buys Golden Kidneys.',
+    pays: 'Every vote pays cash.',
   },
   gas: {
     title: 'Gas Attack',
     rules: 'Hold the button to build gas and let go to launch. Your blast shoves whoever is behind you. Punch and jump to stay alive. Hold too long and you soil yourself.',
-    pays: 'Outlast people for cash. Every knockout pays $200. Cash buys Golden Kidneys.',
+    pays: 'Outlast people for cash. Every knockout pays $200.',
   },
 } as const;
 
@@ -127,7 +134,7 @@ export class StageView {
             badge.style.color = SPACE_COLORS[kind];
             return el('div', '', badge, text);
           }))] : []),
-          el('p', 'pays', pays), this.clock,
+          el('p', 'pays', state.game === 'board' ? pays : `${pays} ${state.solo ? 'The richest player wins.' : 'Cash buys Golden Kidneys.'}`), this.clock,
         ];
       }
       case 'write':
@@ -162,14 +169,16 @@ export class StageView {
         board.style.setProperty('--rows', String(state.rows.length > 8 ? Math.ceil(state.rows.length / 2) : state.rows.length));
         if (!state.final) return [el('h1', '', 'Standings'), board];
         const [best] = state.rows;
-        const winners = state.rows.filter((r) => r.kidneys === best?.kidneys && r.cash === best.cash)
+        const back = el('p', 'pays', 'Press R to play again, or Enter for the main menu');
+        if (!best?.kidneys && !best?.cash) return [el('h1', '', 'Everyone loses'), board, back];
+        const winners = state.rows.filter((r) => r.kidneys === best.kidneys && r.cash === best.cash)
           .map((r) => this.players.get(r.id)?.name ?? '?');
         return [
           el('h1', '', `${winners.join(' and ')} ${winners.length > 1 ? 'win' : 'wins'}!`),
-          el('p', '', best?.kidneys
+          el('p', '', state.solo ? `${dollars(best.cash)} of pure talent` : best.kidneys
             ? `${best.kidneys} Golden ${best.kidneys === 1 ? 'Kidney' : 'Kidneys'} and ${dollars(best.cash)}`
             : 'Nobody has a kidney, so the richest wins'),
-          board, el('p', 'pays', 'Press Enter to go back to the lobby'),
+          board, back,
         ];
       }
     }

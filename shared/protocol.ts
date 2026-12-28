@@ -60,7 +60,8 @@ export interface Duel { by: number; on: number; taps: [number, number]; winner: 
 /** What the big screen shows. msLeft counts from the moment of sending. */
 export type ShowState =
   | { phase: 'lobby' }
-  | { phase: 'intro'; game: Game; msLeft: number }
+  /** Solo is a minigame played on its own, without the board. */
+  | { phase: 'intro'; game: Game; solo: boolean; msLeft: number }
   | { phase: 'roll'; board: BoardState; turn: number; turns: number; waiting: number[]; msLeft: number }
   | { phase: 'move'; board: BoardState; uses: ItemUse[]; moves: BoardMove[]; msLeft: number }
   | { phase: 'choose'; board: BoardState; waiting: number[]; msLeft: number }
@@ -70,7 +71,7 @@ export type ShowState =
   | { phase: 'vote'; prompt: string; answers: string[]; voted: number; voters: number; msLeft: number }
   | { phase: 'reveal'; prompt: string; answers: RevealedAnswer[]; knockout: boolean; msLeft: number }
   | { phase: 'brawl'; key: number; round: number; rounds: number; ids: number[] }
-  | { phase: 'scores'; game: Game; rows: ScoreRow[]; final: boolean; msLeft: number };
+  | { phase: 'scores'; game: Game; solo: boolean; rows: ScoreRow[]; final: boolean; msLeft: number };
 
 export interface MenuOption { choice: number; text: string; note?: string; color?: string }
 
@@ -103,7 +104,7 @@ export type HostToServer =
   | { t: 'fell'; id: number }
   | { t: 'kick'; id: number }
   | { t: 'addBot' }
-  | { t: 'start'; turns: number }
+  | { t: 'start'; game: Game; turns: number }
   | { t: 'skip' }
   | { t: 'stop' }
   /** Best player first. Dunks are knockouts, as pairs of player and count. */

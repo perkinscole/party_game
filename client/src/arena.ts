@@ -278,6 +278,24 @@ export class Arena {
     this.resize();
   }
 
+  /** A small picture of an empty place, for the main menu. */
+  snapshot(setting: Setting): string {
+    const before = this.setting;
+    this.go(setting);
+    for (const actor of this.actors.values()) actor.look.root.visible = false;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(480, 270, false);
+    this.camera.clearViewOffset();
+    this.camera.aspect = 480 / 270;
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    const picture = this.renderer.domElement.toDataURL('image/jpeg', 0.85);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    for (const actor of this.actors.values()) actor.look.root.visible = actor.alive;
+    this.go(before);
+    return picture;
+  }
+
   /** Everyone runs free and respawns forever on a full plate. */
   roam(setting: 'island' | 'bathroom'): void {
     const moved = this.setting !== setting;

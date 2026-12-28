@@ -37,7 +37,7 @@ function setUp(count: number) {
   };
   /** Starts a show and skips the board, up to the first minigame. */
   const toMinigame = () => {
-    show.start(3);
+    show.start('board', 3);
     for (let i = 0; i < 20 && state.phase !== 'write' && state.phase !== 'brawl'; i++) show.skip();
   };
   const answerAll = () => {
@@ -89,7 +89,7 @@ test('votes are worth cash', () => {
 for (const count of [2, 3, 5, 15]) {
   test(`a full show runs from start to final scores with ${count} players`, () => {
     const s = setUp(count);
-    s.show.start(3);
+    s.show.start('board', 3);
     const seen = new Set<string>();
     const reasons: string[] = [];
     for (let i = 0; i < 5000 && s.state().phase !== 'lobby'; i++) {
@@ -121,15 +121,40 @@ for (const count of [2, 3, 5, 15]) {
   });
 }
 
+test('a minigame can be played on its own, and has its own winner', () => {
+  const gas = setUp(2);
+  gas.show.start('polite', 5);
+  assert.equal(gas.state().phase, 'lobby'); // Two people cannot vote on each other.
+  gas.show.start('gas', 5);
+  gas.show.skip();
+  for (let brawl = gas.state(); brawl.phase === 'brawl'; brawl = gas.state()) {
+    gas.show.brawlOver({ t: 'brawlOver', key: brawl.key, order: [2, 1], dunks: [] });
+  }
+  const end = gas.state();
+  assert.ok(end.phase === 'scores' && end.final && end.solo);
+  // Three rounds won, and no starting cash.
+  assert.deepEqual(end.rows.map((r) => [r.id, r.cash]), [[2, 3900], [1, 0]]);
+
+  const polite = setUp(3);
+  polite.show.start('polite', 5);
+  polite.show.skip();
+  polite.answerAll();
+  while (polite.state().phase !== 'scores') polite.show.skip();
+  const votes = polite.state();
+  assert.ok(votes.phase === 'scores' && votes.final);
+  polite.show.skip();
+  assert.equal(polite.state().phase, 'lobby');
+});
+
 test('one player cannot start', () => {
   const one = setUp(1);
-  one.show.start(3);
+  one.show.start('board', 3);
   assert.equal(one.state().phase, 'lobby');
 });
 
 test('everyone rolls at once, and only a real choice counts', () => {
   const s = setUp(3);
-  s.show.start(5);
+  s.show.start('board', 5);
   s.show.skip();
   const { key, options } = s.screen(1, 'menu');
   assert.deepEqual(options.map((o) => o.text), ['Fair block', 'Dodgy block']);
@@ -173,11 +198,11 @@ test('a lap pays, red spaces cannot take what is not there, and standing still d
 
 test('the most slaps wins a duel, and only slaps in time count', () => {
   const s = setUp(2);
-  s.show.start(12);
+  s.show.start('board', 12);
   let state = s.state();
   // Someone lands on a slap space sooner or later.
   for (let i = 0; i < 400 && state.phase !== 'duel'; i++) {
-    if (state.phase === 'lobby') s.show.start(12);
+    if (state.phase === 'lobby') s.show.start('board', 12);
     s.show.skip();
     state = s.state();
   }

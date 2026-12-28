@@ -1,8 +1,8 @@
 import QRCode from 'qrcode';
 import { ITEMS, moveMs, TURN_CHOICES } from '../../shared/board.ts';
-import type { HostToServer, PlayerInfo, ServerToHost, ShowState, Standing } from '../../shared/protocol.ts';
+import type { Game, HostToServer, PlayerInfo, ServerToHost, ShowState, Standing } from '../../shared/protocol.ts';
 import { CLOSE_REPLACED, MAX_PLAYERS } from '../../shared/protocol.ts';
-import { MIN_PLAYERS } from '../../shared/tuning.ts';
+import { FILL_TO, NEEDS } from '../../shared/tuning.ts';
 import { dollars } from '../../shared/money.ts';
 import { Arena } from './arena.ts';
 import type { Mood } from './arena.ts';
@@ -11,7 +11,7 @@ import {
   onSoundReady, playBlock, playCash, playFanfare, playFart, playHop, playJoin, playJump, playLand, playLoss,
   playPunch, playSplash, playSweep, playSwing, playTune, toggleMusic, unlockSound,
 } from './sound.ts';
-import { kidneys, StageView } from './stage.ts';
+import { kidneys, MENU, StageView } from './stage.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,6 +20,7 @@ let socket: WebSocket | null = null;
 let show: ShowState = { phase: 'lobby' };
 let standings = new Map<number, Standing>();
 let turns: number = TURN_CHOICES[1];
+let selected: Game = 'board';
 
 function send(msg: HostToServer): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -139,7 +140,7 @@ function settingOf(state: ShowState): Setting {
     case 'duel':
     case 'event': return 'board';
     case 'intro':
-    case 'scores': return state.game === 'board' || (state.phase === 'scores' && state.final) ? 'board'
+    case 'scores': return state.game === 'board' || (state.phase === 'scores' && state.final && !state.solo) ? 'board'
       : state.game === 'gas' ? 'bathroom' : 'dinner';
     default: return 'dinner';
   }
@@ -163,6 +164,9 @@ function showPhase(next: ShowState): void {
   if (arena.quiet) $('banner').hidden = true;
   document.body.classList.toggle('playing', next.phase !== 'lobby');
   $('corner').hidden = next.phase === 'lobby';
+  const over = next.phase === 'scores' && next.final;
+  $('again').hidden = !over;
+  $('skip').hidden = over;
   if (next.phase === 'brawl') {
     // The same round is sent again whenever a phone comes back.
     if (last.phase !== 'brawl' || last.key !== next.key) arena.brawl(next.ids, next.round, next.rounds);
@@ -203,7 +207,7 @@ function showRoom(code: string, urls: string[]): void {
 
 function showRoster(): void {
   $('count').textContent = `${players.size} of ${MAX_PLAYERS} players`;
-  $<HTMLButtonElement>('start').disabled = players.size < MIN_PLAYERS;
+  showMenu();
   $<HTMLButtonElement>('add-bot').disabled = players.size >= MAX_PLAYERS;
   const inLobby = show.phase === 'lobby';
   const ranked = [...players.values()];
@@ -237,28 +241,90 @@ function showRoster(): void {
   }));
 }
 
-function showTurns(): void {
-  $('turns').replaceChildren(...TURN_CHOICES.map((count) => {
-    const button = document.createElement('button');
-    button.textContent = String(count);
-    button.setAttribute('aria-pressed', String(count === turns));
-    button.addEventListener('click', () => {
-      turns = count;
-      showTurns();
-    });
-    return button;
-  }));
+const GAMES = Object.keys(MENU) as Game[];
+const SETTINGS: Record<Game, Setting> = { board: 'board', polite: 'dinner', gas: 'bathroom' };
+
+function play(game: Game): void {
+  selected = game;
+  if (players.size) send({ t: 'start', game, turns });
 }
-showTurns();
+
+/** Runs the last game once more, straight from its final scoreboard. */
+function again(): void {
+  if (show.phase !== 'scores') return;
+  const game = show.solo ? show.game : 'board';
+  send({ t: 'stop' });
+  play(game);
+}
+$('again').addEventListener('click', () => {
+  $('again').blur();
+  again();
+});
+
+function select(game: Game): void {
+  selected = game;
+  showMenu();
+}
+
+/** The cards stay the same elements, so that a player joining never swallows a click. */
+const cards = new Map(GAMES.map((game) => {
+  const card = document.createElement('div');
+  card.className = `card ${game}`;
+  const button = document.createElement('button');
+  button.className = 'play';
+  const image = document.createElement('img');
+  image.src = arena.snapshot(SETTINGS[game]);
+  image.alt = '';
+  const title = document.createElement('b');
+  title.textContent = MENU[game].title;
+  const text = document.createElement('span');
+  button.append(image, title, text);
+  button.addEventListener('click', () => {
+    button.blur(); // So that Enter does not press it again.
+    play(game);
+  });
+  card.addEventListener('pointerenter', () => select(game));
+  button.addEventListener('focus', () => select(game));
+  card.append(button);
+  $('menu').append(card);
+  return [game, { card, button, text }];
+}));
+
+const lengths = document.createElement('div');
+lengths.className = 'lengths';
+lengths.append('Turns', ...TURN_CHOICES.map((count) => {
+  const button = document.createElement('button');
+  button.textContent = String(count);
+  button.addEventListener('click', () => {
+    turns = count;
+    button.blur();
+    showMenu();
+  });
+  return button;
+}));
+cards.get('board')!.card.append(lengths);
+
+function showMenu(): void {
+  for (const [game, { card, button, text }] of cards) {
+    card.classList.toggle('selected', game === selected);
+    button.disabled = !players.size;
+    text.textContent = !players.size ? 'Join with a phone or add a bot'
+      : players.size < NEEDS[game] ? `Bots fill in to make ${FILL_TO}` : MENU[game].text;
+  }
+  for (const button of lengths.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.textContent === String(turns)));
+  }
+}
+showMenu();
 
 onSoundReady(() => { $('sound').hidden = true; });
-const presses: Record<string, HostToServer | (() => HostToServer)> = {
-  start: () => ({ t: 'start', turns }), 'add-bot': { t: 'addBot' }, skip: { t: 'skip' }, stop: { t: 'stop' },
+const presses: Record<string, HostToServer> = {
+  'add-bot': { t: 'addBot' }, skip: { t: 'skip' }, stop: { t: 'stop' },
 };
 for (const [id, press] of Object.entries(presses)) {
   $(id).addEventListener('click', (event) => {
     (event.currentTarget as HTMLElement).blur(); // So that Enter does not press it again.
-    send(typeof press === 'function' ? press() : press);
+    send(press);
   });
 }
 addEventListener('pointerdown', unlockSound);
@@ -267,9 +333,15 @@ addEventListener('keydown', (event) => {
   if (event.repeat) return;
   if (event.key.toLowerCase() === 'h') document.body.classList.toggle('hide-lobby');
   if (event.key.toLowerCase() === 'm') toggleMusic();
+  if (event.key.toLowerCase() === 'r' && show.phase === 'scores' && show.final) again();
   if (event.key.toLowerCase() === 'g') arena.glow = !arena.glow;
-  if (event.key === 'Enter') {
-    if (show.phase === 'lobby') send({ t: 'start', turns });
+  if (show.phase === 'lobby' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const step = event.key === 'ArrowRight' ? 1 : GAMES.length - 1;
+    select(GAMES[(GAMES.indexOf(selected) + step) % GAMES.length]);
+  }
+  // A focused button handles Enter by itself.
+  if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+    if (show.phase === 'lobby') play(selected);
     else if (show.phase === 'scores' && show.final) send({ t: 'stop' });
   }
 });

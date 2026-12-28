@@ -2,7 +2,7 @@ import {
   DUEL_CASH, ITEMS, moveMs, SPACES, START_CASH, TURN_CHOICES,
 } from '../shared/board.ts';
 import type { Item } from '../shared/board.ts';
-import { MAX_ANSWER, MIN_FOR_POLITE, MIN_PLAYERS } from '../shared/tuning.ts';
+import { MAX_ANSWER, MIN_FOR_POLITE, MIN_PLAYERS, NEEDS } from '../shared/tuning.ts';
 import type {
   BoardMove, BoardState, Duel, Game, HostToServer, ItemUse, PhoneScreen, PlayerInfo, ServerToHost, ServerToPhone,
   ShowState, Standing,
@@ -65,6 +65,8 @@ export class Show {
   private menus = new Menus();
   private turn = 0;
   private turns = 0;
+  /** One minigame on its own, with no board. */
+  private solo = false;
   private seen = new Set<Game>();
   private rolls = new Map<number, number[]>();
   private uses: ItemUse[] = [];
@@ -84,16 +86,22 @@ export class Show {
 
   // ---- Called by the big screen ----
 
-  start(turns: number): void {
+  start(game: Game, turns: number): void {
     const players = this.stage.players();
-    if (this.phase.name !== 'lobby' || players.length < MIN_PLAYERS) return;
+    if (this.phase.name !== 'lobby' || !Object.hasOwn(NEEDS, game) || players.length < NEEDS[game]) return;
+    this.solo = game !== 'board';
     this.turns = TURN_CHOICES.find((n) => n === turns) ?? TURN_CHOICES[1];
     this.turn = 0;
     this.purse.clear();
     this.seen.clear();
+    if (game !== 'board') return this.play(game);
     this.board.start(players.length);
     for (const { id } of players) this.welcome(id);
     this.intro('board', () => this.nextTurn());
+  }
+
+  get inLobby(): boolean {
+    return this.phase.name === 'lobby';
   }
 
   skip(): void {
@@ -197,7 +205,7 @@ export class Show {
 
   /** Gives a new player the same start as everyone else. */
   private welcome(id: number): void {
-    if (!this.purse.has(id)) this.purse.award(id, START_CASH, 'Starting cash');
+    if (!this.solo && !this.purse.has(id)) this.purse.award(id, START_CASH, 'Starting cash');
   }
 
   /** Explains a game the first time, and only names it after that. */
@@ -375,8 +383,13 @@ export class Show {
 
   private minigame(): void {
     const enough = this.stage.players().length >= MIN_FOR_POLITE;
-    if (enough && this.turn % 2) this.intro('polite', () => this.write());
-    else this.intro('gas', () => this.brawl(1, this.stage.players().length <= 4 ? 2 : 1));
+    this.play(enough && this.turn % 2 ? 'polite' : 'gas');
+  }
+
+  private play(game: 'polite' | 'gas'): void {
+    // A brawl on its own is a longer one.
+    const rounds = (this.stage.players().length <= 4 ? 2 : 1) + (this.solo ? 1 : 0);
+    this.intro(game, () => (game === 'polite' ? this.write() : this.brawl(1, rounds)));
   }
 
   // ---- Polite Company ----
@@ -454,7 +467,7 @@ export class Show {
   }
 
   private endTurn(game: Game): void {
-    const final = this.turn >= this.turns;
+    const final = this.solo || this.turn >= this.turns;
     this.enter({ name: 'scores', game, final }, final ? 0 : this.times.scores, () => {
       this.purse.settle();
       if (final) this.stop();
@@ -491,7 +504,7 @@ export class Show {
     const msLeft = this.msLeft();
     switch (phase.name) {
       case 'lobby': return { phase: 'lobby' };
-      case 'intro': return { phase: 'intro', game: phase.game, msLeft };
+      case 'intro': return { phase: 'intro', game: phase.game, solo: this.solo, msLeft };
       case 'roll': return {
         phase: 'roll', board: this.board.state(this.ids()), turn: this.turn, turns: this.turns, waiting: this.choosing(), msLeft,
       };
@@ -522,7 +535,7 @@ export class Show {
       }
       case 'brawl': return { phase: 'brawl', key: phase.key, round: phase.round, rounds: phase.rounds, ids: phase.ids };
       case 'scores': return {
-        phase: 'scores', game: phase.game, final: phase.final, msLeft,
+        phase: 'scores', game: phase.game, solo: this.solo, final: phase.final, msLeft,
         rows: this.ids().sort(this.purse.compare).map((id) => this.purse.row(id)),
       };
     }
@@ -588,6 +601,7 @@ export class Show {
         : { kind: 'wait', text: 'You are in the next round' };
       case 'scores': {
         const { cash, kidneys } = this.purse.of(id);
+        if (this.solo) return { kind: 'wait', text: `You made ${dollars(cash)}` };
         return { kind: 'wait', text: `You have ${kidneys} Golden ${kidneys === 1 ? 'Kidney' : 'Kidneys'} and ${dollars(cash)}` };
       }
     }
