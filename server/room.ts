@@ -94,7 +94,7 @@ export class Room {
     if (socket !== this.host) return;
     switch (msg.t) {
       case 'addBot': return this.addBot();
-      case 'start': return this.show.start();
+      case 'start': return this.show.start(msg.turns);
       case 'skip': return this.show.skip();
       case 'stop': return this.show.stop();
       case 'brawlOver': return this.show.brawlOver(msg);
@@ -119,6 +119,10 @@ export class Room {
       this.toHost({ t: 'move', id: player.id, x: axis(msg.x), y: axis(msg.y) });
     } else if (msg.t === 'button' && BUTTONS.includes(msg.button)) {
       this.toHost({ t: 'button', id: player.id, button: msg.button, down: msg.down === true });
+    } else if (msg.t === 'tap') {
+      if (this.show.tap(player.id)) this.toHost({ t: 'button', id: player.id, button: 'punch', down: true });
+    } else if (msg.t === 'menu') {
+      this.show.pick(player.id, msg.key, msg.choice);
     } else if (msg.t === 'answer') {
       this.show.answer(player.id, msg.key, msg.text);
     } else if (msg.t === 'vote') {
