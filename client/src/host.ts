@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
-import type { HostToServer, PlayerInfo, ServerToHost, ShowState } from '../../shared/protocol.ts';
+import { ITEMS, moveMs, TURN_CHOICES } from '../../shared/board.ts';
+import type { HostToServer, PlayerInfo, ServerToHost, ShowState, Standing } from '../../shared/protocol.ts';
 import { CLOSE_REPLACED, MAX_PLAYERS } from '../../shared/protocol.ts';
 import { MIN_PLAYERS } from '../../shared/tuning.ts';
 import { dollars } from '../../shared/money.ts';
@@ -7,17 +8,18 @@ import { Arena } from './arena.ts';
 import type { Mood } from './arena.ts';
 import type { Setting } from './sets.ts';
 import {
-  onSoundReady, playFart, playJoin, playJump, playLand, playPunch, playSplash, playSwing, playTune,
-  toggleMusic, unlockSound,
+  onSoundReady, playBlock, playCash, playFanfare, playFart, playHop, playJoin, playJump, playLand, playLoss,
+  playPunch, playSplash, playSweep, playSwing, playTune, toggleMusic, unlockSound,
 } from './sound.ts';
-import { StageView } from './stage.ts';
+import { kidneys, StageView } from './stage.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const players = new Map<number, PlayerInfo>();
 let socket: WebSocket | null = null;
 let show: ShowState = { phase: 'lobby' };
-let cash = new Map<number, number>();
+let standings = new Map<number, Standing>();
+let turns: number = TURN_CHOICES[1];
 
 function send(msg: HostToServer): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -31,6 +33,11 @@ function banner(text: string, ms = 1800): void {
   bannerTimer = window.setTimeout(() => { $('banner').hidden = true; }, ms);
 }
 
+const nameOf = (id: number) => players.get(id)?.name ?? 'Someone';
+
+// Names and signs are painted onto pictures, which cannot swap fonts later.
+await Promise.all(['56px "Russo One"', '600 20px "Saira Semi Condensed"'].map((font) => document.fonts.load(font)));
+
 const arena = await Arena.create($<HTMLCanvasElement>('view'), {
   fell(id) {
     playSplash();
@@ -42,8 +49,27 @@ const arena = await Arena.create($<HTMLCanvasElement>('view'), {
   jumped: playJump,
   landed: playLand,
   banner,
-  over(round, order, dunks) {
-    send({ t: 'brawlOver', round, order, dunks });
+  over(order, dunks) {
+    if (show.phase === 'brawl') send({ t: 'brawlOver', key: show.key, order, dunks });
+  },
+  used({ by, item, on, worked }) {
+    const victim = on === null ? '' : nameOf(on);
+    if (item === 'steroids') banner(`${nameOf(by)} is on steroids`);
+    else if (item === 'laxative') banner(`${nameOf(by)} spiked ${victim}’s drink. ${victim} is stuck on the toilet.`, 2100);
+    else if (worked) banner(`${nameOf(by)} scooped out ${victim}’s Golden Kidney`, 2100);
+    else banner(`${nameOf(by)} went for ${victim}’s kidney, but the ${ITEMS[item].name.toLowerCase()} snapped`, 2100);
+    if (item === 'laxative') playFart(1);
+    else playPunch();
+  },
+  hitBlock: playBlock,
+  hopped: playHop,
+  paid(amount) {
+    if (amount > 0) playCash();
+    else playLoss();
+  },
+  bought(id) {
+    playFanfare();
+    banner(`${nameOf(id)} bought a Golden Kidney!`, 2600);
   },
 });
 const stage = new StageView($('stage'), players);
@@ -93,9 +119,10 @@ function receive(msg: ServerToHost): void {
       break;
     case 'button':
       arena.button(msg.id, msg.button, msg.down);
+      if (show.phase === 'duel') stage.slap(msg.id);
       break;
     case 'show':
-      cash = new Map(msg.cash);
+      standings = new Map(msg.standings.map((s) => [s.id, s]));
       showPhase(msg.show);
       showRoster();
       break;
@@ -106,8 +133,14 @@ function settingOf(state: ShowState): Setting {
   switch (state.phase) {
     case 'lobby': return 'island';
     case 'brawl': return 'bathroom';
+    case 'roll':
+    case 'move':
+    case 'choose':
+    case 'duel':
+    case 'event': return 'board';
     case 'intro':
-    case 'scores': return state.game === 'gas' ? 'bathroom' : 'dinner';
+    case 'scores': return state.game === 'board' || (state.phase === 'scores' && state.final) ? 'board'
+      : state.game === 'gas' ? 'bathroom' : 'dinner';
     default: return 'dinner';
   }
 }
@@ -125,19 +158,35 @@ function showPhase(next: ShowState): void {
   const setting = settingOf(next);
   stage.show(next, setting);
   playTune(setting);
+  if (last.phase !== next.phase && next.phase !== 'lobby') playSweep();
   arena.quiet = next.phase !== 'lobby' && next.phase !== 'brawl';
   if (arena.quiet) $('banner').hidden = true;
   document.body.classList.toggle('playing', next.phase !== 'lobby');
   $('corner').hidden = next.phase === 'lobby';
   if (next.phase === 'brawl') {
     // The same round is sent again whenever a phone comes back.
-    if (last.phase !== 'brawl' || last.round !== next.round) arena.brawl(next.ids, next.round, next.rounds);
+    if (last.phase !== 'brawl' || last.key !== next.key) arena.brawl(next.ids, next.round, next.rounds);
+  } else if (setting === 'board') {
+    showBoard(next);
   } else if (setting === 'dinner') {
     arena.dinner(moodsOf(next));
   } else if (last.phase !== next.phase) {
     arena.roam(setting);
     $('banner').hidden = true;
   }
+}
+
+function showBoard(state: ShowState): void {
+  if (!('board' in state)) {
+    // Behind the rules and the final scores, everyone waits at the start.
+    arena.board({ at: [...players.keys()].map((id) => [id, 0]), kidneys: [] }, null, []);
+    return;
+  }
+  const move = state.phase === 'move' ? {
+    uses: state.uses, moves: state.moves,
+    startedAt: performance.now() + state.msLeft - moveMs(state.uses, state.moves),
+  } : null;
+  arena.board(state.board, move, state.phase === 'duel' ? state.duels : []);
 }
 
 function showRoom(code: string, urls: string[]): void {
@@ -156,10 +205,31 @@ function showRoster(): void {
   $('count').textContent = `${players.size} of ${MAX_PLAYERS} players`;
   $<HTMLButtonElement>('start').disabled = players.size < MIN_PLAYERS;
   $<HTMLButtonElement>('add-bot').disabled = players.size >= MAX_PLAYERS;
-  $('players').replaceChildren(...[...players.values()].map((player) => {
+  const inLobby = show.phase === 'lobby';
+  const ranked = [...players.values()];
+  if (!inLobby) {
+    const worth = (id: number) => standings.get(id) ?? { kidneys: 0, cash: 0 };
+    ranked.sort((a, b) => worth(b.id).kidneys - worth(a.id).kidneys || worth(b.id).cash - worth(a.id).cash);
+  }
+  $('players').replaceChildren(...ranked.map((player) => {
     const button = document.createElement('button');
-    button.textContent = show.phase === 'lobby' ? player.name : `${player.name}  ${dollars(cash.get(player.id) ?? 0)}`;
-    button.style.background = player.color;
+    const name = document.createElement('span');
+    name.className = 'who';
+    name.textContent = player.name;
+    button.append(name);
+    const owned = standings.get(player.id);
+    if (!inLobby && owned) {
+      const money = document.createElement('span');
+      money.className = 'money';
+      money.textContent = dollars(owned.cash);
+      if (owned.item) {
+        const item = document.createElement('small');
+        item.textContent = ITEMS[owned.item].name;
+        button.append(item);
+      }
+      button.append(kidneys(owned.kidneys), money);
+    }
+    button.style.setProperty('--who', player.color);
     button.classList.toggle('away', !player.connected);
     button.title = `Remove ${player.name}`;
     button.addEventListener('click', () => send({ t: 'kick', id: player.id }));
@@ -167,11 +237,28 @@ function showRoster(): void {
   }));
 }
 
+function showTurns(): void {
+  $('turns').replaceChildren(...TURN_CHOICES.map((count) => {
+    const button = document.createElement('button');
+    button.textContent = String(count);
+    button.setAttribute('aria-pressed', String(count === turns));
+    button.addEventListener('click', () => {
+      turns = count;
+      showTurns();
+    });
+    return button;
+  }));
+}
+showTurns();
+
 onSoundReady(() => { $('sound').hidden = true; });
-for (const [id, t] of [['start', 'start'], ['add-bot', 'addBot'], ['skip', 'skip'], ['stop', 'stop']] as const) {
+const presses: Record<string, HostToServer | (() => HostToServer)> = {
+  start: () => ({ t: 'start', turns }), 'add-bot': { t: 'addBot' }, skip: { t: 'skip' }, stop: { t: 'stop' },
+};
+for (const [id, press] of Object.entries(presses)) {
   $(id).addEventListener('click', (event) => {
     (event.currentTarget as HTMLElement).blur(); // So that Enter does not press it again.
-    send({ t });
+    send(typeof press === 'function' ? press() : press);
   });
 }
 addEventListener('pointerdown', unlockSound);
@@ -180,8 +267,9 @@ addEventListener('keydown', (event) => {
   if (event.repeat) return;
   if (event.key.toLowerCase() === 'h') document.body.classList.toggle('hide-lobby');
   if (event.key.toLowerCase() === 'm') toggleMusic();
+  if (event.key.toLowerCase() === 'g') arena.glow = !arena.glow;
   if (event.key === 'Enter') {
-    if (show.phase === 'lobby') send({ t: 'start' });
+    if (show.phase === 'lobby') send({ t: 'start', turns });
     else if (show.phase === 'scores' && show.final) send({ t: 'stop' });
   }
 });

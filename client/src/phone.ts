@@ -18,6 +18,9 @@ const over = $('over');
 const wait = $('wait');
 const write = $<HTMLFormElement>('write');
 const vote = $('vote');
+const menu = $('menu');
+const mash = $('mash');
+const slap = $('slap');
 const answer = $<HTMLTextAreaElement>('answer');
 
 // Private browsing can refuse storage. The game still works, but a reload loses the player.
@@ -39,7 +42,7 @@ codeInput.value = (new URLSearchParams(location.search).get('code') ?? '').toUpp
 nameInput.value = load('name');
 
 function show(screen: HTMLElement): void {
-  for (const el of [joinForm, pad, wait, write, vote, over]) el.hidden = el !== screen;
+  for (const el of [joinForm, pad, wait, write, vote, menu, mash, over]) el.hidden = el !== screen;
 }
 
 function connect(first: Extract<PhoneToServer, { t: 'join' }>): void {
@@ -119,6 +122,36 @@ function showScreen(screen: PhoneScreen): void {
     if (!typing) answer.value = '';
     show(write);
     startClock(write, screen.msLeft);
+  } else if (screen.kind === 'menu') {
+    $('menu-title').textContent = screen.title;
+    $('choices').replaceChildren(...screen.options.map(({ choice, text, note, color }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const name = document.createElement('b');
+      name.textContent = text;
+      button.append(name);
+      if (note) {
+        const small = document.createElement('small');
+        small.textContent = note;
+        button.append(small);
+      }
+      if (color) button.style.setProperty('--edge', color);
+      button.addEventListener('click', () => send({ t: 'menu', key: screen.key, choice }));
+      return button;
+    }));
+    menu.scrollTop = 0;
+    show(menu);
+    startClock(menu, screen.msLeft);
+  } else if (screen.kind === 'mash') {
+    $('mash-rivals').textContent = `You against ${screen.rivals}`;
+    slap.textContent = 'WAIT';
+    slap.classList.remove('live');
+    show(mash);
+    clearTimeout(slapTimer);
+    slapTimer = window.setTimeout(() => {
+      slap.textContent = 'SLAP!';
+      slap.classList.add('live');
+    }, screen.startsIn);
   } else {
     $('vote-prompt').textContent = screen.prompt;
     $('options').replaceChildren(...screen.options.map(({ choice, text }) => {
@@ -132,6 +165,14 @@ function showScreen(screen: PhoneScreen): void {
     startClock(vote, screen.msLeft);
   }
 }
+
+let slapTimer = 0;
+slap.addEventListener('pointerdown', () => {
+  if (!slap.classList.contains('live')) return;
+  send({ t: 'tap' });
+  navigator.vibrate?.(15);
+  slap.animate([{ transform: 'scale(.93) rotate(-2deg)' }, { transform: 'none' }], 90);
+});
 
 function startClock(page: HTMLElement, msLeft: number): void {
   page.querySelector('.clock i')!.animate(
@@ -181,7 +222,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---- Face drawing ----
 
-const PENS = ['#1d1326', '#ffffff', '#e0245e', '#2f6bff', '#3aa655'];
+const PENS = ['#0a0d18', '#ffffff', '#e0245e', '#2f6bff', '#3aa655'];
 const ctx = face.getContext('2d')!;
 ctx.lineCap = ctx.lineJoin = 'round';
 ctx.lineWidth = 13;

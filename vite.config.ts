@@ -6,7 +6,7 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
     // Three.js and Rapier are only loaded by the big screen, from localhost.
-    chunkSizeWarningLimit: 5000,
+    chunkSizeWarningLimit: 6000,
     rollupOptions: { input: ['client/index.html', 'client/host.html'] },
   },
 });

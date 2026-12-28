@@ -30,7 +30,10 @@ export class Bot implements Socket {
     } else if (screen.kind === 'vote') {
       this.later(screen.msLeft, { t: 'vote', key: screen.key, choice: pick(screen.options)!.choice });
     } else if (screen.kind === 'menu') {
-      this.later(screen.msLeft, { t: 'menu', key: screen.key, choice: pick(screen.options)!.choice });
+      // Only turning a shop down comes without a note. Bots save up for kidneys half the time.
+      const no = screen.options.find((o) => !o.note);
+      const { choice } = no && Math.random() < 0.5 ? no : pick(screen.options)!;
+      this.later(screen.msLeft, { t: 'menu', key: screen.key, choice });
     } else if (screen.kind === 'mash') {
       this.mash(Date.now() + screen.startsIn, Date.now() + screen.msLeft);
     }

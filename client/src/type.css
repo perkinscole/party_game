@@ -1,0 +1,3 @@
+/* Both fonts are bundled, so the game looks the same without internet. */
+@font-face { font-family: "Russo One"; src: url("@fontsource/russo-one/files/russo-one-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 600; src: url("@fontsource/saira-semi-condensed/files/saira-semi-condensed-latin-600-normal.woff2") format("woff2"); }

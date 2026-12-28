@@ -171,6 +171,28 @@ test('a lap pays, red spaces cannot take what is not there, and standing still d
   assert.deepEqual(board.move(new Map([[2, []]]))[0], { id: 2, rolls: [], path: [], bought: [], landed: 0 });
 });
 
+test('the most slaps wins a duel, and only slaps in time count', () => {
+  const s = setUp(2);
+  s.show.start(12);
+  let state = s.state();
+  // Someone lands on a slap space sooner or later.
+  for (let i = 0; i < 400 && state.phase !== 'duel'; i++) {
+    if (state.phase === 'lobby') s.show.start(12);
+    s.show.skip();
+    state = s.state();
+  }
+  assert.ok(state.phase === 'duel');
+  assert.equal(s.show.tap(1), false);
+  mock.timers.tick(100);
+  assert.equal(s.show.tap(1), true);
+  assert.equal(s.show.tap(1), false); // Too soon after the last one.
+  mock.timers.tick(500);
+  const over = s.state();
+  assert.ok(over.phase === 'duel' && over.over);
+  assert.ok(over.duels.every((d) => d.winner === 1));
+  assert.equal(s.show.tap(1), false);
+});
+
 test('gut events move people or money, but never make any', () => {
   for (const chance of [0, 0.4, 0.9]) {
     const { purse, board } = boardWith({ 1: 3000, 2: 100 }, () => chance);
