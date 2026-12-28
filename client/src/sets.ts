@@ -202,12 +202,12 @@ function bathroom(): Set3D {
     }
   }), '#3a2140', '#ff2e63');
 
-  const porcelain = gloss('#c9d2e2', { side: THREE.DoubleSide, reflectivity: 0.28 });
+  const porcelain = gloss('#aeb8cc', { side: THREE.DoubleSide, reflectivity: 0.16, specular: '#3a3f4c' });
   const profile = [[5, -12], [7, -10], [11, -7], [15, -4], [17, -2], [19.5, -1.6], [20, -2.6], [18.5, -4], [13, -12]]
     .map(([x, y]) => new THREE.Vector2(x, y));
   add(group, new THREE.LatheGeometry(profile, 64), porcelain);
   // The raised lid and the tank behind it.
-  const lid = add(group, new THREE.CylinderGeometry(18.5, 18.5, 1, 64), gloss('#d5dcea', { reflectivity: 0.28 }), 0, 15, -23);
+  const lid = add(group, new THREE.CylinderGeometry(18.5, 18.5, 1, 64), gloss('#b9c2d4', { reflectivity: 0.16, specular: '#3a3f4c' }), 0, 15, -23);
   lid.rotation.x = Math.PI / 2 - 0.12;
   add(group, new THREE.BoxGeometry(30, 22, 6), porcelain, 0, 6, -28);
 

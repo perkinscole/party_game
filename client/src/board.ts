@@ -61,11 +61,15 @@ export function boardSet(): BoardSet {
   // The gut that the spaces ride on.
   const gut = new THREE.CatmullRomCurve3(POINTS.map((p) => new THREE.Vector3(p.x, -0.75, p.z)), true);
   add(group, new THREE.TubeGeometry(gut, 280, 0.8, 12, true), gloss('#e0587f', { reflectivity: 0.12 }));
-  for (let i = 0; i < 112; i++) {
-    const ring = add(group, new THREE.TorusGeometry(0.82, 0.09, 8, 20), matte('#a12c55'));
-    ring.position.copy(gut.getPointAt(i / 112));
-    ring.lookAt(ring.position.clone().add(gut.getTangentAt(i / 112)));
+  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.82, 0.09, 8, 20), matte('#a12c55'), 112);
+  const ringAt = new THREE.Object3D();
+  for (let i = 0; i < rings.count; i++) {
+    ringAt.position.copy(gut.getPointAt(i / rings.count));
+    ringAt.lookAt(ringAt.position.clone().add(gut.getTangentAt(i / rings.count)));
+    ringAt.updateMatrix();
+    rings.setMatrixAt(i, ringAt.matrix);
   }
+  group.add(rings);
 
   const discShape = new THREE.CylinderGeometry(1.12, 1.25, 0.42, 36);
   const ringShape = new THREE.TorusGeometry(1.13, 0.075, 8, 40);
@@ -218,7 +222,7 @@ export function boardSet(): BoardSet {
 
   return {
     group, background: '#23041a', sky: ['#ffd3e6', '#6a2fc0', 1.55], sun: ['#fff0dc', 2.2],
-    camera: { at: [0, 20.5, 22.5], look: [0, 0, 0.9] }, waterY: -100, splash: '#a9f03c',
+    camera: { at: [0, 21.8, 24], look: [0, 0, 0.9] }, waterY: -100, splash: '#a9f03c',
     setBlood() {},
     setKidneys(spaces) {
       kidneys.forEach(({ holder }, i) => {

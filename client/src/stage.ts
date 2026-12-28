@@ -158,6 +158,7 @@ export class StageView {
           'div', 'score', `${i + 1}`, this.chip(row.id), kidneys(row.kidneys), el('span', 'total', dollars(row.cash)),
           el('span', 'gain', ...row.reasons.flatMap((r, n) => [n ? ', ' : '', el('span', '', r)])),
         )));
+        board.classList.toggle('full', state.rows.length > 8);
         board.style.setProperty('--rows', String(state.rows.length > 8 ? Math.ceil(state.rows.length / 2) : state.rows.length));
         if (!state.final) return [el('h1', '', 'Standings'), board];
         const [best] = state.rows;

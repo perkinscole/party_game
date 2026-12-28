@@ -725,7 +725,7 @@ export class Arena {
     this.camera.position.set(at[0], at[1] * back * near, at[2] * back * near);
     this.camera.lookAt(...look);
     // The list of players covers the right side of the board, so slide the board out from under it.
-    if (this.setting === 'board') this.camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.08, 0, innerWidth, innerHeight);
+    if (this.setting === 'board') this.camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.095, 0, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
   }
 }

@@ -31,6 +31,7 @@ h1, h2, #code, #banner, .timer, #count, .stamp, .slaps, .versus {
   position: fixed; left: 1.4vw; top: 1.4vw; width: 17.5vw; min-width: 215px; padding: 1.2vw;
   display: flex; flex-direction: column; align-items: center; gap: .45vw; text-align: center;
 }
+#lobby { max-height: calc(100vh - 2.8vw); overflow-y: auto; scrollbar-width: none; }
 #lobby > p { text-transform: uppercase; letter-spacing: .12em; font-size: .72em; color: #9fb2d8; }
 #qr { width: 82% !important; height: auto !important; image-rendering: pixelated; border: 4px solid #fff; }
 #lobby #url { font-size: 1.05em; letter-spacing: 0; text-transform: none; color: #fff; overflow-wrap: anywhere; }
@@ -116,6 +117,8 @@ body.playing #lobby, body.playing #keys, body.playing #sound { display: none; }
 .scores { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); gap: .7vh 2.4vw; font-size: 1.6vw; }
 .score { display: grid; grid-template-columns: 1.3em 9em 2.6em 4em 13.5em; gap: .6em; align-items: center; text-align: left; padding: .12em .8em;
   background: linear-gradient(90deg, #2a3656, rgb(20 26 44 / .5)); clip-path: polygon(0 0, 100% 0, calc(100% - .6em) 100%, 0 100%); }
+.scores.full { font-size: 1.22vw; }
+.scores.full .gain { font-size: .8em; }
 .score:first-child { background: linear-gradient(90deg, #a84a00, rgb(74 23 0 / .6)); }
 .score .total { text-align: right; font-variant-numeric: tabular-nums; }
 .gain span { white-space: nowrap; }
@@ -126,6 +129,7 @@ body.playing #lobby, body.playing #keys, body.playing #sound { display: none; }
   color: #fff; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; filter: drop-shadow(0 0 .2em var(--orange));
 }
 
+#stage.board ~ #banner { left: 8vw; right: 24vw; }
 /* On the board, the cards keep to the top so that everyone can see the board. */
 #stage.hud { justify-content: flex-start; padding-top: 2.2vh; background: none; pointer-events: none; --glow: #ff2e7e; }
 .bar { display: flex; align-items: center; gap: 1.6vw; padding: .5vw 2.4vw; font-size: 1.4vw; }
