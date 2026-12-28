@@ -100,7 +100,7 @@ function island(): Set3D {
     ctx.fillStyle = '#7ccb4d';
     ctx.beginPath();
     for (let a = 0; a <= 360; a += 4) {
-      const r = 400 + Math.sin(a * 0.12) * 14 + Math.sin(a * 0.31) * 10;
+      const r = 400 + Math.sin((a * Math.PI) / 30) * 9 + Math.sin((a * Math.PI) / 60 + 1) * 13;
       ctx.lineTo(512 + Math.cos((a * Math.PI) / 180) * r, 512 + Math.sin((a * Math.PI) / 180) * r);
     }
     ctx.fill();
