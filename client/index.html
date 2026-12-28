@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Party Game</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/phone.css">
+</head>
+<body>
+<form id="join" autocomplete="off">
+  <div class="row">
+    <label>Code<input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" required></label>
+    <label class="grow">Name<input id="name" maxlength="12" spellcheck="false" required></label>
+  </div>
+  <p class="hint">Draw your ugly face</p>
+  <canvas id="face" width="256" height="256"></canvas>
+  <div class="row tools">
+    <div id="pens"></div>
+    <button type="button" id="clear">Clear</button>
+  </div>
+  <p id="error" role="alert"></p>
+  <button type="submit" id="go">Join</button>
+</form>
+
+<main id="pad" hidden>
+  <header><strong id="me"></strong><span id="status"></span></header>
+  <div id="stick"><div id="knob"></div></div>
+  <button type="button" id="fart">FART</button>
+</main>
+
+<section id="over" hidden><p id="over-text"></p><button type="button" id="again">Join again</button></section>
+<script type="module" src="./src/phone.ts"></script>
+</body>
+</html>
