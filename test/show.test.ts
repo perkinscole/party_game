@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
-import { pairUp, tally } from '../server/awful.ts';
-import type { Match } from '../server/awful.ts';
+import { pairUp, tally } from '../server/polite.ts';
+import type { Match } from '../server/polite.ts';
 import { Show } from '../server/show.ts';
 import type { PhoneScreen, PlayerInfo, ShowState } from '../shared/protocol.ts';
 
@@ -66,13 +66,13 @@ function match(options: number, votes: number[]): Match {
   };
 }
 
-test('votes are worth teeth', () => {
-  assert.deepEqual(tally(match(2, [0, 0, 1, 1])).teeth, [8, 8]);
-  assert.deepEqual(tally(match(2, [0, 0, 0, 1])).teeth, [11, 3]);
-  assert.deepEqual(tally(match(2, [1, 1, 1])), { teeth: [0, 18], winners: [false, true], knockout: true });
+test('votes are worth cash', () => {
+  assert.deepEqual(tally(match(2, [0, 0, 1, 1])).cash, [800, 800]);
+  assert.deepEqual(tally(match(2, [0, 0, 0, 1])).cash, [1050, 250]);
+  assert.deepEqual(tally(match(2, [1, 1, 1])), { cash: [0, 1800], winners: [false, true], knockout: true });
   assert.equal(tally(match(2, [1])).knockout, false);
-  assert.deepEqual(tally(match(2, [])).teeth, [0, 0]);
-  assert.deepEqual(tally(match(1, [])).teeth, [8]);
+  assert.deepEqual(tally(match(2, [])).cash, [0, 0]);
+  assert.deepEqual(tally(match(1, [])).cash, [800]);
 });
 
 for (const count of [3, 5, 15]) {
@@ -99,6 +99,8 @@ for (const count of [3, 5, 15]) {
     const end = s.state();
     assert.ok(end.phase === 'scores' && end.final);
     assert.equal(end.rows.length, count);
+    // Every scoreboard explains where the new money came from.
+    assert.match(end.rows.flatMap((r) => r.reasons).join(), /Won round 1 \$1,300/);
     s.show.skip();
     assert.equal(s.state().phase, 'lobby');
   });

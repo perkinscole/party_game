@@ -1,8 +1,18 @@
+import { dollars } from '../../shared/money.ts';
 import type { PlayerInfo, ShowState } from '../../shared/protocol.ts';
+import type { Setting } from './sets.ts';
 
 const RULES = {
-  awful: ['Say Something Awful', 'Finish the prompt on your phone with the worst thing you can think of. Then everyone votes for the funniest answer.'],
-  gas: ['Gas Attack', 'Hold the button to build gas and let go to launch. Your blast hurts whoever is behind you. Punch and jump to stay alive. Hold too long and you soil yourself. Last one on the plate wins.'],
+  polite: {
+    title: 'Polite Company',
+    rules: 'Finish the sentence on your phone. The table votes for its favorite.',
+    pays: 'Every vote pays cash.',
+  },
+  gas: {
+    title: 'Gas Attack',
+    rules: 'Hold the button to build gas and let go to launch. Your blast shoves whoever is behind you. Punch and jump to stay alive. Hold too long and you soil yourself.',
+    pays: 'Outlast people for cash. Every knockout pays $200.',
+  },
 } as const;
 
 type Child = Node | string;
@@ -27,7 +37,8 @@ export class StageView {
     setInterval(() => this.tick(), 200);
   }
 
-  show(state: ShowState): void {
+  show(state: ShowState, setting: Setting): void {
+    this.root.className = `${setting} ${state.phase}`;
     const cards = this.cards(state);
     this.root.hidden = cards.length === 0;
     this.root.replaceChildren(...cards);
@@ -52,13 +63,16 @@ export class StageView {
       case 'brawl':
         return [];
       case 'intro': {
-        const [title, rules] = RULES[state.game];
-        return [el('h1', '', title), el('p', 'rules', rules), this.clock];
+        const { title, rules, pays } = RULES[state.game];
+        return [
+          el('h1', '', title), el('p', 'rules', rules),
+          el('p', 'pays', `${pays} The richest player at the end wins the show.`), this.clock,
+        ];
       }
       case 'write':
         return [
-          el('h1', '', 'Write something awful'), this.clock,
-          el('p', '', 'Still thinking:'), el('div', 'chips', ...state.waiting.map((id) => this.chip(id))),
+          el('h1', '', 'Finish the sentence'), this.clock,
+          el('p', '', `Waiting for ${state.waiting.length} ${state.waiting.length === 1 ? 'guest' : 'guests'}`),
         ];
       case 'vote':
         return [
@@ -72,24 +86,24 @@ export class StageView {
           el('div', 'answers', ...state.answers.map((a) => el(
             'div', a.winner ? 'answer winner' : 'answer',
             el('p', 'text', a.text), el('div', 'chips', this.chip(a.author)),
-            el('p', 'worth', `+${a.teeth} teeth`),
+            el('p', 'worth', `+${dollars(a.cash)}`),
             el('div', 'chips', ...a.voters.map((id) => this.chip(id))),
           ))),
-          ...(state.knockout ? [el('p', 'stamp', 'KNOCKOUT!')] : []),
+          ...(state.knockout ? [el('p', 'stamp', 'Every single vote!')] : []),
           ...(state.answers.length === 1 ? [el('p', '', 'Nobody else answered. Wins by default.')] : []),
         ];
       case 'scores': {
         const board = el('div', 'scores', ...state.rows.map((row, i) => el(
-          'div', 'score', `${i + 1}.`, this.chip(row.id), el('span', 'total', `${row.teeth}`),
-          el('span', 'gain', row.gained ? `+${row.gained}` : ''),
+          'div', 'score', `${i + 1}.`, this.chip(row.id), el('span', 'total', dollars(row.cash)),
+          el('span', 'gain', row.reasons.join(', ')),
         )));
         board.style.setProperty('--rows', String(state.rows.length > 8 ? Math.ceil(state.rows.length / 2) : state.rows.length));
-        if (!state.final) return [el('h1', '', 'Teeth so far'), board];
-        const best = state.rows[0]?.teeth ?? 0;
+        if (!state.final) return [el('h1', '', 'Cash so far'), board];
+        const best = state.rows[0]?.cash ?? 0;
         if (best === 0) return [el('h1', '', 'Everyone loses'), board, el('p', '', 'Press Enter to go back to the lobby')];
-        const winners = state.rows.filter((r) => r.teeth === best).map((r) => this.players.get(r.id)?.name ?? '?');
+        const winners = state.rows.filter((r) => r.cash === best).map((r) => this.players.get(r.id)?.name ?? '?');
         return [
-          el('h1', '', `${winners.join(' and ')} ${winners.length > 1 ? 'win' : 'wins'}!`), board,
+          el('h1', '', `${winners.join(' and ')} ${winners.length > 1 ? 'win' : 'wins'} with ${dollars(best)}!`), board,
           el('p', '', 'Press Enter to go back to the lobby'),
         ];
       }

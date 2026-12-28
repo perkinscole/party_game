@@ -1,9 +1,10 @@
-import { MAX_ANSWER, MIN_FOR_AWFUL, MIN_PLAYERS } from '../shared/tuning.ts';
+import { MAX_ANSWER, MIN_FOR_POLITE, MIN_PLAYERS } from '../shared/tuning.ts';
 import type {
-  HostToServer, PhoneScreen, PlayerInfo, ServerToHost, ServerToPhone, ShowState,
+  Game, HostToServer, PhoneScreen, PlayerInfo, ServerToHost, ServerToPhone, ShowState,
 } from '../shared/protocol.ts';
-import { pairUp, shuffle, tally } from './awful.ts';
-import type { Match, Tally } from './awful.ts';
+import { dollars } from '../shared/money.ts';
+import { pairUp, shuffle, tally } from './polite.ts';
+import type { Match, Tally } from './polite.ts';
 
 /** What the show needs from the room. */
 export interface Stage {
@@ -21,12 +22,12 @@ export const DEFAULT_TIMES: Times = {
 
 type Phase =
   | { name: 'lobby' }
-  | { name: 'intro'; game: 'awful' | 'gas' }
+  | { name: 'intro'; game: Game }
   | { name: 'write' }
   | { name: 'vote'; match: Match }
   | { name: 'reveal'; match: Match; result: Tally }
   | { name: 'brawl'; round: number; rounds: number; ids: number[]; dead: Set<number> }
-  | { name: 'scores'; final: boolean };
+  | { name: 'scores'; game: Game; final: boolean };
 
 /** Runs one show from the lobby to the final scoreboard. */
 export class Show {
@@ -36,8 +37,9 @@ export class Show {
   private unused: string[] = [];
   private phase: Phase = { name: 'lobby' };
   private matches: Match[] = [];
-  private teeth = new Map<number, number>();
-  private gained = new Map<number, number>();
+  private cash = new Map<number, number>();
+  /** What each player earned since the last scoreboard, by reason. */
+  private earned = new Map<number, Map<string, number>>();
   private timer: NodeJS.Timeout | undefined;
   private deadline = 0;
   private next: (() => void) | null = null;
@@ -53,10 +55,10 @@ export class Show {
 
   start(): void {
     if (this.phase.name !== 'lobby' || this.stage.players().length < MIN_PLAYERS) return;
-    this.teeth.clear();
-    this.gained.clear();
-    if (this.stage.players().length >= MIN_FOR_AWFUL) {
-      this.enter({ name: 'intro', game: 'awful' }, this.times.intro, () => this.write());
+    this.cash.clear();
+    this.earned.clear();
+    if (this.stage.players().length >= MIN_FOR_POLITE) {
+      this.enter({ name: 'intro', game: 'polite' }, this.times.intro, () => this.write());
     } else {
       this.introGas();
     }
@@ -85,10 +87,11 @@ export class Show {
     if (phase.name !== 'brawl' || msg.round !== phase.round) return;
     const last = msg.order.length - 1;
     msg.order.forEach((id, place) => {
-      this.award(id, last > 0 ? Math.round((10 * (last - place)) / last) : 10);
-      if (place === 0) this.award(id, 3);
+      const survived = last > 0 ? Math.round((100 * (last - place)) / last) * 10 : 1000;
+      if (place === 0) this.award(id, survived + 300, `Won round ${phase.round}`);
+      else this.award(id, survived, 'Survival');
     });
-    for (const [id, count] of msg.dunks) this.award(id, count * 2);
+    for (const [id, count] of msg.dunks) this.award(id, count * 200, 'Knockouts');
     if (phase.round < phase.rounds) this.brawl(phase.round + 1, phase.rounds);
     else this.finish();
   }
@@ -130,7 +133,7 @@ export class Show {
     this.checkVotes();
   }
 
-  // ---- Say Something Awful ----
+  // ---- Polite Company ----
 
   private write(): void {
     const groups = pairUp(shuffle(this.stage.players().map((p) => p.id)));
@@ -143,7 +146,7 @@ export class Show {
 
   private drawPrompt(): string {
     if (!this.unused.length) this.unused = shuffle(this.prompts);
-    return this.unused.pop() ?? 'Say something awful';
+    return this.unused.pop() ?? 'All I need is ____.';
   }
 
   private stillWriting(): number[] {
@@ -159,7 +162,7 @@ export class Show {
 
   private voteOn(index: number): void {
     const match = this.matches[index];
-    if (!match) return this.scores(false, () => this.introGas());
+    if (!match) return this.scores('polite', false, () => this.introGas());
     match.options = shuffle([...match.answers].map(([author, text]) => ({ author, text })));
     if (match.options.length === 0) return this.voteOn(index + 1);
     if (match.options.length === 1) return this.reveal(index);
@@ -184,7 +187,7 @@ export class Show {
   private reveal(index: number): void {
     const match = this.matches[index];
     const result = tally(match);
-    match.options.forEach((o, i) => this.award(o.author, result.teeth[i]));
+    match.options.forEach((o, i) => this.award(o.author, result.cash[i], 'Votes'));
     this.enter({ name: 'reveal', match, result }, this.times.reveal, () => this.voteOn(index + 1));
   }
 
@@ -205,21 +208,23 @@ export class Show {
 
   // ---- Scores ----
 
-  private award(id: number, teeth: number): void {
-    if (!Number.isFinite(teeth) || !this.stage.players().some((p) => p.id === id)) return;
-    this.teeth.set(id, (this.teeth.get(id) ?? 0) + teeth);
-    this.gained.set(id, (this.gained.get(id) ?? 0) + teeth);
+  private award(id: number, amount: number, reason: string): void {
+    if (!amount || !Number.isFinite(amount) || !this.stage.players().some((p) => p.id === id)) return;
+    this.cash.set(id, (this.cash.get(id) ?? 0) + amount);
+    const reasons = this.earned.get(id) ?? new Map<string, number>();
+    reasons.set(reason, (reasons.get(reason) ?? 0) + amount);
+    this.earned.set(id, reasons);
   }
 
-  private scores(final: boolean, next: () => void): void {
-    this.enter({ name: 'scores', final }, final ? 0 : this.times.scores, () => {
-      this.gained.clear();
+  private scores(game: Game, final: boolean, next: () => void): void {
+    this.enter({ name: 'scores', game, final }, final ? 0 : this.times.scores, () => {
+      this.earned.clear();
       next();
     });
   }
 
   private finish(): void {
-    this.scores(true, () => this.stop());
+    this.scores('gas', true, () => this.stop());
   }
 
   // ---- Moving on and telling everyone ----
@@ -240,7 +245,7 @@ export class Show {
   }
 
   private toHost(): void {
-    this.stage.toHost({ t: 'show', show: this.state() });
+    this.stage.toHost({ t: 'show', show: this.state(), cash: [...this.cash] });
   }
 
   private state(): ShowState {
@@ -262,17 +267,24 @@ export class Show {
         return {
           phase: 'reveal', prompt: match.prompt, knockout: result.knockout, msLeft,
           answers: match.options.map((o, i) => ({
-            text: o.text, author: o.author, teeth: result.teeth[i], winner: result.winners[i],
+            text: o.text, author: o.author, cash: result.cash[i], winner: result.winners[i],
             voters: [...match.votes].filter(([, choice]) => choice === i).map(([voter]) => voter),
           })),
         };
       }
       case 'brawl': return { phase: 'brawl', round: phase.round, rounds: phase.rounds, ids: phase.ids };
       case 'scores': return {
-        phase: 'scores', final: phase.final, msLeft,
+        phase: 'scores', game: phase.game, final: phase.final, msLeft,
         rows: this.stage.players()
-          .map((p) => ({ id: p.id, teeth: this.teeth.get(p.id) ?? 0, gained: this.gained.get(p.id) ?? 0 }))
-          .sort((a, b) => b.teeth - a.teeth),
+          .map((p) => {
+            const earned = [...(this.earned.get(p.id) ?? [])];
+            return {
+              id: p.id, cash: this.cash.get(p.id) ?? 0,
+              gained: earned.reduce((sum, [, amount]) => sum + amount, 0),
+              reasons: earned.map(([reason, amount]) => `${reason} ${dollars(amount)}`),
+            };
+          })
+          .sort((a, b) => b.cash - a.cash),
       };
     }
   }
@@ -295,7 +307,7 @@ export class Show {
       case 'write': {
         const mine = this.matches.filter((m) => m.authors.includes(id));
         const todo = mine.find((m) => !m.answers.has(id));
-        if (!todo) return { kind: 'wait', text: mine.length ? 'Sent. You should be ashamed.' : 'You can vote in a moment' };
+        if (!todo) return { kind: 'wait', text: mine.length ? 'Sent' : 'You can vote in a moment' };
         return {
           kind: 'write', key: this.matches.indexOf(todo), prompt: todo.prompt,
           number: mine.indexOf(todo) + 1, of: mine.length, msLeft,
@@ -304,7 +316,7 @@ export class Show {
       case 'vote': {
         const { match } = phase;
         if (match.votes.has(id)) return { kind: 'wait', text: 'Vote counted' };
-        if (!this.voters(match).includes(id)) return { kind: 'wait', text: 'Your answer is up. Look innocent.' };
+        if (!this.voters(match).includes(id)) return { kind: 'wait', text: 'Your answer is on the big screen' };
         return {
           kind: 'vote', key: this.matches.indexOf(match), prompt: match.prompt, msLeft,
           options: match.options.map((o, choice) => ({ choice, text: o.text, author: o.author }))
@@ -316,8 +328,7 @@ export class Show {
         ? { kind: 'pad', dead: phase.dead.has(id) }
         : { kind: 'wait', text: 'You are in the next round' };
       case 'scores': {
-        const teeth = this.teeth.get(id) ?? 0;
-        return { kind: 'wait', text: `You have ${teeth} ${teeth === 1 ? 'tooth' : 'teeth'}` };
+        return { kind: 'wait', text: `You have ${dollars(this.cash.get(id) ?? 0)}` };
       }
     }
   }

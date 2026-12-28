@@ -21,17 +21,18 @@ export interface PlayerInfo {
   bot: boolean;
 }
 
-export type Game = 'awful' | 'gas';
+export type Game = 'polite' | 'gas';
 
 export interface RevealedAnswer {
   text: string;
   author: number;
   voters: number[];
-  teeth: number;
+  cash: number;
   winner: boolean;
 }
 
-export interface ScoreRow { id: number; teeth: number; gained: number }
+/** Reasons say what the money gained since the last scoreboard was for. */
+export interface ScoreRow { id: number; cash: number; gained: number; reasons: string[] }
 
 /** What the big screen shows. msLeft counts from the moment of sending. */
 export type ShowState =
@@ -41,7 +42,7 @@ export type ShowState =
   | { phase: 'vote'; prompt: string; answers: string[]; voted: number; voters: number; msLeft: number }
   | { phase: 'reveal'; prompt: string; answers: RevealedAnswer[]; knockout: boolean; msLeft: number }
   | { phase: 'brawl'; round: number; rounds: number; ids: number[] }
-  | { phase: 'scores'; rows: ScoreRow[]; final: boolean; msLeft: number };
+  | { phase: 'scores'; game: Game; rows: ScoreRow[]; final: boolean; msLeft: number };
 
 /** What one phone shows. */
 export type PhoneScreen =
@@ -80,4 +81,4 @@ export type ServerToHost =
   | { t: 'left'; id: number }
   | { t: 'move'; id: number; x: number; y: number }
   | { t: 'button'; id: number; button: Button; down: boolean }
-  | { t: 'show'; show: ShowState };
+  | { t: 'show'; show: ShowState; cash: [number, number][] };

@@ -115,7 +115,7 @@ function showScreen(screen: PhoneScreen): void {
     show(wait);
   } else if (screen.kind === 'write') {
     $('write-prompt').textContent = screen.prompt;
-    $('write-count').textContent = screen.of > 1 ? `${screen.number} of ${screen.of}` : 'Say something awful';
+    $('write-count').textContent = screen.of > 1 ? `${screen.number} of ${screen.of}` : 'Finish the sentence';
     if (!typing) answer.value = '';
     show(write);
     startClock(write, screen.msLeft);

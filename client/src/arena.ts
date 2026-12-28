@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import type { Button, PlayerInfo } from '../../shared/protocol.ts';
 import { COOLDOWN_MS, FULL_CHARGE_MS, SOIL_MS } from '../../shared/tuning.ts';
 import { Character } from './character.ts';
+import { buildSets, RADIUS, seat } from './sets.ts';
+import type { Set3D, Setting } from './sets.ts';
 
 const STEP = 1 / 60;
-const RADIUS = 11;
-const WATER_Y = -9;
 const RUN_SPEED = 7;
 const GRIP = 45; // How hard feet can change speed, in units per second squared.
 const JUMP_SPEED = 10.5;
@@ -60,6 +60,9 @@ interface Puff {
   velocity: THREE.Vector3; position: THREE.Vector3;
 }
 
+/** Busy guests stare at their phones, and happy ones hop. */
+export type Mood = 'busy' | 'idle' | 'happy';
+
 export interface ArenaEvents {
   fell(id: number): void;
   farted(power: number): void;
@@ -84,9 +87,12 @@ export class Arena {
   private actors = new Map<number, Actor>();
   private puffs: Puff[] = [];
   private puffMesh: THREE.InstancedMesh;
-  private water!: THREE.Mesh;
-  private bloodyWater = new THREE.MeshBasicMaterial({ color: '#c3122f', transparent: true, opacity: 0 });
-  private plate!: THREE.Mesh;
+  private sets = buildSets();
+  private setting: Setting = 'island';
+  private skyLight = new THREE.HemisphereLight();
+  private sunLight = new THREE.DirectionalLight();
+  /** How each dinner guest behaves. */
+  private moods = new Map<number, Mood>();
   private floor!: RAPIER.Collider;
   private radius = RADIUS;
   /** True while a card covers the arena, so bots do not fight behind it. */
@@ -101,7 +107,6 @@ export class Arena {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.scene.background = new THREE.Color('#6d2f6f');
 
     this.puffMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1),
@@ -112,8 +117,8 @@ export class Arena {
     this.puffMesh.count = 0;
     this.scene.add(this.puffMesh);
 
-    this.buildSet();
-    this.resize();
+    this.buildStage();
+    this.go('island');
     addEventListener('resize', () => this.resize());
   }
 
@@ -136,7 +141,7 @@ export class Arena {
       };
       this.actors.set(info.id, actor);
       // Someone who joins during a brawl waits for the next round.
-      if (this.current) this.bench(actor);
+      if (this.current || this.setting === 'dinner') this.bench(actor);
       else this.drop(actor);
     } else {
       actor.info = info;
@@ -216,24 +221,55 @@ export class Arena {
     return at.y > 0.5 && at.y < 1.4 && Math.hypot(at.x, at.z) < this.radius + 0.3;
   }
 
-  /** Everyone respawns forever on the full plate. */
-  lobby(): void {
+  private get set3d(): Set3D {
+    return this.sets[this.setting];
+  }
+
+  /** Moves everyone to another place. */
+  private go(setting: Setting): void {
+    this.setting = setting;
+    for (const [name, set] of Object.entries(this.sets)) set.group.visible = name === setting;
+    const { background, sky, sun } = this.set3d;
+    this.scene.background = new THREE.Color(background);
+    this.skyLight.color.set(sky[0]);
+    this.skyLight.groundColor.set(sky[1]);
+    this.skyLight.intensity = sky[2];
+    this.sunLight.color.set(sun[0]);
+    this.sunLight.intensity = sun[1];
+    this.puffs = [];
+    this.resize();
+  }
+
+  /** Everyone runs free and respawns forever on a full plate. */
+  roam(setting: 'island' | 'bathroom'): void {
+    const moved = this.setting !== setting;
+    if (moved) this.go(setting);
     this.current = null;
     this.setRadius(RADIUS);
-    this.bloodyWater.opacity = 0;
+    this.set3d.setBlood(0);
     for (const actor of this.actors.values()) {
-      if (!actor.alive) this.drop(actor);
+      if (moved || !actor.alive) this.drop(actor);
     }
   }
 
+  /** Everyone sits down at the long table. */
+  dinner(moods: Map<number, Mood>): void {
+    this.moods = moods;
+    if (this.setting === 'dinner') return;
+    this.current = null;
+    this.go('dinner');
+    for (const actor of this.actors.values()) this.bench(actor);
+  }
+
   brawl(ids: number[], round: number, rounds: number): void {
+    if (this.setting !== 'bathroom') this.go('bathroom');
     const startRadius = Math.min(RADIUS, 6 + ids.length * 0.34);
     this.current = {
       round, startAt: this.time + COUNTDOWN_S, startRadius, dead: [], dunks: new Map(), count: 0, overAt: 0,
     };
     this.lastCount = 0;
     this.setRadius(startRadius);
-    this.bloodyWater.opacity = 0;
+    this.set3d.setBlood(0);
     for (const actor of this.actors.values()) {
       const place = ids.indexOf(actor.info.id);
       if (place < 0) {
@@ -278,7 +314,7 @@ export class Arena {
       if (!actor.alive) continue;
       const { body } = actor;
       const at = body.translation();
-      if (at.y < WATER_Y) {
+      if (at.y < this.set3d.waterY) {
         this.flush(actor);
         continue;
       }
@@ -385,7 +421,7 @@ export class Arena {
   private flush(actor: Actor): void {
     const { id, name } = actor.info;
     const at = actor.body.translation();
-    for (let i = 0; i < 16; i++) this.puff({ ...at, y: WATER_Y + 1 }, GOO.blood, 0, 0, 0.7, true);
+    for (let i = 0; i < 16; i++) this.puff({ ...at, y: this.set3d.waterY + 1 }, this.set3d.splash, 0, 0, 0.7, true);
     this.events.fell(id);
     const brawl = this.current;
     if (!brawl) {
@@ -394,7 +430,7 @@ export class Arena {
     }
     this.bench(actor);
     brawl.dead.push(id);
-    this.bloodyWater.opacity = 0.85 * (brawl.dead.length / brawl.count);
+    this.set3d.setBlood(brawl.dead.length / brawl.count);
     const hit = actor.hitBy;
     const killer = hit && this.time - hit.at < DUNK_CREDIT_S && hit.id !== id ? this.actors.get(hit.id) : undefined;
     if (killer) {
@@ -481,10 +517,11 @@ export class Arena {
   private setRadius(radius: number): void {
     this.radius = radius;
     this.floor.setRadius(radius);
-    this.plate.scale.set(radius / RADIUS, 1, radius / RADIUS);
+    this.set3d.plate?.scale.set(radius / RADIUS, 1, radius / RADIUS);
   }
 
   private draw(passed: number): void {
+    if (this.setting === 'dinner') this.drawGuests(passed);
     for (const actor of this.actors.values()) {
       if (!actor.alive) continue;
       const at = actor.body.translation();
@@ -495,8 +532,23 @@ export class Arena {
       actor.look.animate(passed, actor.facing, Math.hypot(velocity.x, velocity.z), swell);
     }
     this.drawPuffs(passed);
-    this.water.rotation.z += passed * 1.5;
+    this.set3d.tick(passed, this.time);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private drawGuests(passed: number): void {
+    const guests = [...this.actors.values()];
+    guests.forEach((actor, i) => {
+      const mood = this.moods.get(actor.info.id) ?? 'idle';
+      const [x, y, z] = seat(i, guests.length);
+      const hop = mood === 'happy' ? Math.abs(Math.sin(this.time * 7 + i)) * 0.7 : 0;
+      actor.look.root.visible = true;
+      actor.look.root.position.set(x, y + hop, z);
+      actor.look.animate(passed, 0, 0, 0);
+      actor.look.nod(mood === 'busy' ? 0.42 + Math.sin(this.time * 5 + i * 2) * 0.05 : 0);
+      // Neighbors' names take turns being high and low, so they do not overlap.
+      actor.look.liftName(guests.length > 8 && i % 2 ? 0.6 : 0);
+    });
   }
 
   private reset(actor: Actor): void {
@@ -509,6 +561,7 @@ export class Arena {
     actor.soiledUntil = 0;
     actor.hitBy = null;
     actor.look.root.visible = true;
+    actor.look.liftName(0);
     actor.body.setEnabled(true);
     actor.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
@@ -572,48 +625,17 @@ export class Arena {
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
-  /** A plate floating over a giant toilet. */
-  private buildSet(): void {
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#8a5a9a', 1.15));
-    const sun = new THREE.DirectionalLight('#fff3d6', 1.9);
-    sun.position.set(8, 22, 10);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, far: 50 });
-    this.scene.add(sun);
-
-    this.plate = new THREE.Mesh(
-      new THREE.CylinderGeometry(RADIUS, RADIUS - 0.6, 1, 64),
-      [
-        new THREE.MeshToonMaterial({ color: '#e8577a' }),
-        new THREE.MeshToonMaterial({ map: tiles() }),
-        new THREE.MeshToonMaterial({ color: '#a33355' }),
-      ],
-    );
-    this.plate.position.y = -0.5;
-    this.plate.receiveShadow = true;
-    this.scene.add(this.plate);
+  private buildStage(): void {
+    for (const set of Object.values(this.sets)) this.scene.add(set.group);
+    const { sunLight } = this;
+    sunLight.position.set(8, 22, 10);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    Object.assign(sunLight.shadow.camera, { left: -20, right: 20, top: 15, bottom: -15, far: 60 });
+    this.scene.add(this.skyLight, sunLight);
     this.floor = this.world.createCollider(
       RAPIER.ColliderDesc.cylinder(0.5, RADIUS).setTranslation(0, -0.5, 0).setFriction(0),
     );
-
-    const profile = [[5, -12], [7, -10], [11, -7], [15, -4], [17, -2], [19.5, -1.6], [20, -2.6], [18.5, -4], [13, -12]]
-      .map(([x, y]) => new THREE.Vector2(x, y));
-    const bowl = new THREE.Mesh(
-      new THREE.LatheGeometry(profile, 64),
-      new THREE.MeshToonMaterial({ color: '#d9dcea', side: THREE.DoubleSide }),
-    );
-    this.scene.add(bowl);
-
-    this.water = new THREE.Mesh(
-      new THREE.CircleGeometry(8.7, 48), new THREE.MeshBasicMaterial({ map: swirl() }),
-    );
-    this.water.rotation.x = -Math.PI / 2;
-    this.water.position.y = WATER_Y + 0.4;
-    this.scene.add(this.water);
-    const blood = new THREE.Mesh(this.water.geometry, this.bloodyWater);
-    blood.position.z = 0.05;
-    this.water.add(blood);
   }
 
   private resize(): void {
@@ -621,54 +643,9 @@ export class Arena {
     this.camera.aspect = innerWidth / innerHeight;
     // Pull back on narrow windows so the whole plate stays in view.
     const back = Math.max(1, 1.6 / this.camera.aspect);
-    this.camera.position.set(0, 21 * back, 22 * back);
-    this.camera.lookAt(0, -0.5, 0.5);
+    const { at, look } = this.set3d.camera;
+    this.camera.position.set(at[0], at[1] * back, at[2] * back);
+    this.camera.lookAt(...look);
     this.camera.updateProjectionMatrix();
   }
-}
-
-function paint(size: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  draw(canvas.getContext('2d')!);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-function tiles(): THREE.CanvasTexture {
-  return paint(1024, (ctx) => {
-    const n = 12;
-    const size = 1024 / n;
-    for (let x = 0; x < n; x++) {
-      for (let y = 0; y < n; y++) {
-        ctx.fillStyle = (x + y) % 2 ? '#ffe9c9' : '#f7c7a3';
-        ctx.fillRect(x * size, y * size, size, size);
-      }
-    }
-    ctx.strokeStyle = '#e8577a';
-    ctx.lineWidth = 34;
-    ctx.beginPath();
-    ctx.arc(512, 512, 495, 0, Math.PI * 2);
-    ctx.stroke();
-  });
-}
-
-function swirl(): THREE.CanvasTexture {
-  return paint(512, (ctx) => {
-    ctx.fillStyle = '#4fb7c9';
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#a8ecf0';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    for (let arm = 0; arm < 4; arm++) {
-      ctx.beginPath();
-      for (let t = 0; t <= 1; t += 0.02) {
-        const angle = arm * (Math.PI / 2) + t * 4;
-        ctx.lineTo(256 + Math.cos(angle) * t * 250, 256 + Math.sin(angle) * t * 250);
-      }
-      ctx.stroke();
-    }
-  });
 }

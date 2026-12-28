@@ -1,66 +1,63 @@
-# Say Something Awful prompts, one per line. Add your own and restart the game.
-# Lines that start with # are ignored.
-The worst thing to whisper during a prostate exam
-A terrible name for a sex toy shop
-What the plumber found that made them quit the trade
-The least sexy thing to moan in bed
-A rejected flavor of edible underwear
-What your butt would say if it could talk
-The real reason the hot tub was closed
-A bad thing to yell as you climax
-The title of the world's most disgusting cookbook
-What Grandma keeps in the locked drawer
-A terrible slogan for a brand of condoms
-The worst thing to find in your burrito, besides a finger
-What a fart would be called at a fancy restaurant
-Something you should never do with a warm melon
-The worst possible safe word
-What is actually in hospital meatloaf
-A dating profile line that guarantees you die alone
-The name of a cologne that smells like regret
-What the nurse said when you took off your pants
-The worst reason to be banned from a petting zoo
-An awful thing to say while cutting the wedding cake
-What you call it when you sneeze and poop at the same time
-The most disturbing item at a garage sale
-A terrible thing to have engraved on your urn
-What the dog saw
-The worst superpower to use at an orgy
-A medical condition you made up to skip work
-The last thing you want to hear from your tattoo artist
-What the vampire orders when they are on a diet
-A horrible name for a strip club next to a cemetery
-The worst thing to use as lube
-What the serial killer's mother is still proud of
-Something you can say about your car but also your genitals
-A bad time to get the giggles
-The worst souvenir to bring home from a colonoscopy
-What your organs are saying about you behind your back
-A rejected title for an adult film set in a hardware store
-The grossest way to win an arm-wrestling match
-What is living in the office microwave
-A terrible thing to do with a severed hand
-The worst thing to name your left butt cheek
-What the zombie said after eating your brain
-A bad pickup line to use at a funeral
-What really happens in the teachers' lounge
-The worst thing to hear through a thin hotel wall
-A disgusting new Olympic event
-What the surgeon left inside you
-A terrible name for a haunted toilet
-The worst gift to give your ex's new partner
-What it says on the world's saddest bathroom wall
-A bad thing to find stuck to your naked back
-The secret ingredient in the family gravy
-What the mortician does when nobody is watching
-The worst thing to say right after "I love you"
-A terrible theme for a couples' retreat
-What your sweatpants would testify to in court
-The worst way to find out the walls are glass
-An honest name for a gas station hot dog
-What you are really paying for at a cheap massage parlor
-A bad thing to hear from inside the coffin
-The worst thing to do with leftover blood
-What the ghost in your bedroom has been rating you on
-A phrase that ruins every threesome
-The name of your intestines' heavy metal band
+# Polite Company prompts, one per line. Add your own and restart the game.
+# Lines that start with # are ignored. Use ____ for the blank.
+# Keep them innocent. The players will take care of the rest.
+We regret to inform you that the buffet has run out of ____.
+The bride's father cleared his throat and thanked everyone for ____.
+My doctor says I should cut down on ____.
+Please do not feed the ducks ____.
+The museum's newest exhibit is a tribute to ____.
+After forty years of marriage, the secret is ____.
+The real estate agent quickly closed the door on ____.
+Lost and found: one umbrella, two gloves and ____.
+The pilot has turned on the sign for ____.
+For my tenth birthday, all I wanted was ____.
+The neighbors have complained again about ____.
+This wine pairs beautifully with ____.
+In lieu of flowers, the family has requested ____.
+The yoga instructor asked us to breathe deeply and picture ____.
+The town voted 412 to 9 to ban ____.
+Our hotel offers free parking, breakfast and ____.
+The archaeologists were not prepared for ____.
+I would like to thank the Academy, my agent and ____.
+The recipe has been in our family for generations. The secret is ____.
+My therapist wrote down one word: ____.
+The babysitter left a short note about ____.
+New this fall from the makers of oatmeal: ____.
+The detective looked at the body, then at me, and said, "____."
+Page one of the employee handbook covers ____.
+The weather today is mostly cloudy with a chance of ____.
+Nobody at the book club had actually read it, so we discussed ____.
+The dentist paused, put down the drill and asked about ____.
+Congratulations on your new job. Your desk comes with ____.
+The choir will now perform a song about ____.
+Dad's toolbox contains a hammer, some nails and ____.
+The gym has a new sign reminding members about ____.
+My will is simple. My sister gets the house, and my brother gets ____.
+The cruise was lovely until the captain announced ____.
+Our first date was going well until I mentioned ____.
+The scarecrow works because it is stuffed with ____.
+The science fair judges gave second place to ____.
+The massage comes with hot towels, soft music and ____.
+Before we begin the meeting, a quick word about ____.
+The haunted house was fine, except for the room with ____.
+The garden center is having a sale on ____.
+His last words were, "Tell my wife about ____."
+The librarian whispered that I had an overdue fine for ____.
+The plumber held it up to the light. It was ____.
+The new candle in our autumn range smells like ____.
+Security found nothing in my suitcase except ____.
+The family portrait was ruined by ____.
+The mayor cut the ribbon and unveiled ____.
+My roommate and I have one rule: no ____ in the kitchen.
+The nature documentary fell silent as we watched ____.
+The surgery went well, although we did find ____.
+This weekend, the church basement will host ____.
+The fortune cookie simply said, "Beware of ____."
+Grandpa never talks about the war, only ____.
+The car runs great. Just ignore ____.
+The magician reached into the hat and pulled out ____.
+Our flight attendant will now demonstrate ____.
+The thank-you card read, "We will never forget ____."
+The zoo has quietly closed the exhibit on ____.
+The inspector gave the restaurant a B because of ____.
+And that is why our family no longer celebrates ____.

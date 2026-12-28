@@ -2,9 +2,12 @@ import QRCode from 'qrcode';
 import type { HostToServer, PlayerInfo, ServerToHost, ShowState } from '../../shared/protocol.ts';
 import { CLOSE_REPLACED, MAX_PLAYERS } from '../../shared/protocol.ts';
 import { MIN_PLAYERS } from '../../shared/tuning.ts';
+import { dollars } from '../../shared/money.ts';
 import { Arena } from './arena.ts';
+import type { Mood } from './arena.ts';
+import type { Setting } from './sets.ts';
 import {
-  onSoundReady, playFart, playJoin, playJump, playLand, playPunch, playSplash, playSwing, setLobbyMusic,
+  onSoundReady, playFart, playJoin, playJump, playLand, playPunch, playSplash, playSwing, playTune,
   toggleMusic, unlockSound,
 } from './sound.ts';
 import { StageView } from './stage.ts';
@@ -14,6 +17,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const players = new Map<number, PlayerInfo>();
 let socket: WebSocket | null = null;
 let show: ShowState = { phase: 'lobby' };
+let cash = new Map<number, number>();
 
 function send(msg: HostToServer): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -70,6 +74,7 @@ function receive(msg: ServerToHost): void {
       }
       // A brawl that was running on the old page starts over on this one.
       show = { phase: 'lobby' };
+      arena.roam('island');
       showRoster();
       break;
     case 'player':
@@ -90,16 +95,36 @@ function receive(msg: ServerToHost): void {
       arena.button(msg.id, msg.button, msg.down);
       break;
     case 'show':
+      cash = new Map(msg.cash);
       showPhase(msg.show);
+      showRoster();
       break;
   }
+}
+
+function settingOf(state: ShowState): Setting {
+  switch (state.phase) {
+    case 'lobby': return 'island';
+    case 'brawl': return 'bathroom';
+    case 'intro':
+    case 'scores': return state.game === 'gas' ? 'bathroom' : 'dinner';
+    default: return 'dinner';
+  }
+}
+
+/** Writers stare at their phones, and winners hop. */
+function moodsOf(state: ShowState): Map<number, Mood> {
+  if (state.phase === 'write') return new Map(state.waiting.map((id) => [id, 'busy']));
+  if (state.phase === 'reveal') return new Map(state.answers.filter((a) => a.winner).map((a) => [a.author, 'happy']));
+  return new Map();
 }
 
 function showPhase(next: ShowState): void {
   const last = show;
   show = next;
-  stage.show(next);
-  setLobbyMusic(next.phase === 'lobby');
+  const setting = settingOf(next);
+  stage.show(next, setting);
+  playTune(setting);
   arena.quiet = next.phase !== 'lobby' && next.phase !== 'brawl';
   if (arena.quiet) $('banner').hidden = true;
   document.body.classList.toggle('playing', next.phase !== 'lobby');
@@ -107,8 +132,10 @@ function showPhase(next: ShowState): void {
   if (next.phase === 'brawl') {
     // The same round is sent again whenever a phone comes back.
     if (last.phase !== 'brawl' || last.round !== next.round) arena.brawl(next.ids, next.round, next.rounds);
-  } else if (last.phase === 'brawl') {
-    arena.lobby();
+  } else if (setting === 'dinner') {
+    arena.dinner(moodsOf(next));
+  } else if (last.phase !== next.phase) {
+    arena.roam(setting);
     $('banner').hidden = true;
   }
 }
@@ -131,7 +158,7 @@ function showRoster(): void {
   $<HTMLButtonElement>('add-bot').disabled = players.size >= MAX_PLAYERS;
   $('players').replaceChildren(...[...players.values()].map((player) => {
     const button = document.createElement('button');
-    button.textContent = player.name;
+    button.textContent = show.phase === 'lobby' ? player.name : `${player.name}  ${dollars(cash.get(player.id) ?? 0)}`;
     button.style.background = player.color;
     button.classList.toggle('away', !player.connected);
     button.title = `Remove ${player.name}`;

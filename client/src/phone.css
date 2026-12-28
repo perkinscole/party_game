@@ -71,7 +71,7 @@ label { display: block; }
   display: flex; flex-direction: column; gap: 12px;
 }
 #wait { justify-content: center; text-align: center; font-size: 30px; }
-.prompt { margin: 0; font-size: 24px; text-align: center; overflow-wrap: anywhere; }
+.prompt { margin: 0; font-size: 25px; font-weight: 400; text-align: center; overflow-wrap: anywhere; }
 textarea { resize: none; }
 #options { display: flex; flex-direction: column; gap: 12px; }
 #options button { padding: 18px; font-size: 22px; overflow-wrap: anywhere; }
@@ -84,3 +84,8 @@ body.hit { animation: hit .5s; }
   position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
   gap: 12px; padding: 24px; text-align: center; font-size: 24px;
 }
+
+/* Polite Company looks like a dinner menu. */
+#write, #vote { max-width: none; font-family: Georgia, "Times New Roman", serif; background: #fbf6ea; }
+#write > *, #vote > * { width: 100%; max-width: 484px; margin-left: auto; margin-right: auto; }
+#options button { font-weight: 400; border: 3px double #a8793a; border-radius: 6px; }

@@ -3,7 +3,7 @@ export const FULL_CHARGE_MS = 1200;
 /** Hold it this long and you soil yourself. */
 export const SOIL_MS = 2000;
 /** Fewer players than this cannot vote on each other's answers. */
-export const MIN_FOR_AWFUL = 3;
+export const MIN_FOR_POLITE = 3;
 export const MIN_PLAYERS = 2;
 export const MAX_ANSWER = 60;
 /** How long a button rests after a press. */

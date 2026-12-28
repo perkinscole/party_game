@@ -1,4 +1,4 @@
-// The rules of Say Something Awful: who faces whom, and what votes are worth.
+// The rules of Polite Company: who faces whom, and what votes are worth.
 
 export interface Match {
   prompt: string;
@@ -34,19 +34,19 @@ export function pairUp(ids: readonly number[]): number[][] {
   return groups;
 }
 
-export interface Tally { teeth: number[]; winners: boolean[]; knockout: boolean }
+export interface Tally { cash: number[]; winners: boolean[]; knockout: boolean }
 
-/** Ten teeth are split by votes. The favorite gets 3 more, or 8 for taking every vote. */
+/** $1,000 is split by votes. The favorite gets $300 more, or $800 for taking every vote. */
 export function tally(match: Match): Tally {
   const counts = match.options.map((_, i) => [...match.votes.values()].filter((v) => v === i).length);
   const total = match.votes.size;
   // An answer with no rival wins by default.
-  if (match.options.length === 1) return { teeth: [8], winners: [true], knockout: false };
+  if (match.options.length === 1) return { cash: [800], winners: [true], knockout: false };
   const best = Math.max(...counts);
   const knockout = total >= 3 && best === total;
   const winners = counts.map((c) => c > 0 && c === best);
   return {
-    teeth: counts.map((c, i) => (total ? Math.round((10 * c) / total) : 0) + (winners[i] ? (knockout ? 8 : 3) : 0)),
+    cash: counts.map((c, i) => (total ? Math.round((100 * c) / total) * 10 : 0) + (winners[i] ? (knockout ? 800 : 300) : 0)),
     winners,
     knockout,
   };

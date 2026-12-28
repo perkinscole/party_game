@@ -4,6 +4,7 @@ import type { PlayerInfo } from '../../shared/protocol.ts';
 const INK = '#1d1326';
 const HEAD_Y = 0.42;
 const HEAD_R = 0.68;
+const NAME_Y = 1.65;
 const PUNCH_SECONDS = 0.3;
 
 const headShape = new THREE.SphereGeometry(HEAD_R, 32, 24);
@@ -28,6 +29,7 @@ export class Character {
   private label = document.createElement('canvas');
   private labelTexture: THREE.CanvasTexture;
   private labelMaterial: THREE.SpriteMaterial;
+  private sprite = new THREE.Sprite();
   private feet: THREE.Mesh[] = [];
   private hands: THREE.Mesh[] = [];
   private info: PlayerInfo;
@@ -57,9 +59,10 @@ export class Character {
     this.labelTexture = new THREE.CanvasTexture(this.label);
     this.labelTexture.colorSpace = THREE.SRGBColorSpace;
     this.labelMaterial = new THREE.SpriteMaterial({ map: this.labelTexture, depthTest: false });
-    const sprite = new THREE.Sprite(this.labelMaterial);
+    const { sprite } = this;
+    sprite.material = this.labelMaterial;
     sprite.scale.set(4, 0.75, 1);
-    sprite.position.y = 1.65;
+    sprite.position.y = NAME_Y;
     sprite.renderOrder = 1;
 
     this.root.add(this.figure, sprite);
@@ -108,6 +111,15 @@ export class Character {
     const breath = Math.sin(this.stride) * 0.02 * (1 - effort);
     const wide = 1 + swell * 0.28 + (swell > 1 ? Math.random() * 0.12 : 0);
     this.figure.scale.set(wide - breath, 1 + breath, wide - breath);
+  }
+
+  /** Tips the head forward. Call it after animate. */
+  nod(angle: number): void {
+    this.figure.rotation.x = angle;
+  }
+
+  liftName(height: number): void {
+    this.sprite.position.y = NAME_Y + height;
   }
 
   /** Throws a fist, swapping hands each time. */
