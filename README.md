@@ -2,7 +2,7 @@
 
 A rude 3D party game for up to 15 people. One computer runs the game on a big screen, and everyone plays from their phone's browser.
 
-**Now playable:** joining and running around. Players join with a game code, draw a face, then shove and fart each other into a giant toilet.
+**Now playable:** joining and running around. Players join with a game code, draw a face, then punch, jump and fart each other into a giant toilet.
 
 ## Play
 
@@ -13,8 +13,9 @@ npm install
 npm start
 ```
 
-The big screen opens in your browser. Phones on the same Wi-Fi scan the QR code, or open the address shown and type the game code. Click the big screen once to turn on sound.
+The big screen opens in your browser. Phones on the same Wi-Fi scan the QR code, or open the address shown and type the game code. Click the big screen once to turn on sound. Browsers do not allow it before that.
 
+- **M** turns the music off and on.
 - **H** hides the join panel.
 - Clicking a player's name removes them.
 - To try it alone, run `npm run bots -- 14` in a second terminal.

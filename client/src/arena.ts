@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import type { PlayerInfo } from '../../shared/protocol.ts';
-import { FART_COOLDOWN_MS } from '../../shared/tuning.ts';
+import type { Button, PlayerInfo } from '../../shared/protocol.ts';
+import { COOLDOWN_MS } from '../../shared/tuning.ts';
 import { Character } from './character.ts';
 
 const STEP = 1 / 60;
@@ -11,7 +11,13 @@ const RUN_SPEED = 7;
 const GRIP = 45; // How hard feet can change speed, in units per second squared.
 const FART_KICK = 13;
 const FART_SECONDS = 0.28;
-const PUFFS = 160;
+const JUMP_SPEED = 10.5;
+const PUNCH_REACH = 2.1;
+const PUNCH_SPEED = 10;
+const PUFFS = 300;
+const GAS = new THREE.Color('#a6e84f');
+const BLOOD = new THREE.Color('#d3122f');
+const TOOTH = new THREE.Color('#fffbe8');
 
 interface Actor {
   info: PlayerInfo;
@@ -20,14 +26,20 @@ interface Actor {
   stick: { x: number; y: number };
   facing: number;
   slideUntil: number;
-  fartReadyAt: number;
+  gasUntil: number;
+  readyAt: Record<Button, number>;
+  airborne: boolean;
 }
 
-interface Puff { life: number; size: number; velocity: THREE.Vector3; position: THREE.Vector3 }
+interface Puff { life: number; size: number; color: THREE.Color; heavy: boolean; velocity: THREE.Vector3; position: THREE.Vector3 }
 
 export interface ArenaEvents {
   fell(id: number): void;
   farted(): void;
+  swung(): void;
+  punched(): void;
+  jumped(): void;
+  landed(): void;
 }
 
 export class Arena {
@@ -56,7 +68,7 @@ export class Arena {
 
     this.puffMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshToonMaterial({ color: '#a6e84f', transparent: true, opacity: 0.75, depthWrite: false }),
+      new THREE.MeshToonMaterial({ transparent: true, opacity: 0.75, depthWrite: false }),
       PUFFS,
     );
     this.puffMesh.frustumCulled = false;
@@ -81,7 +93,8 @@ export class Arena {
       const look = new Character(info);
       this.scene.add(look.root);
       actor = {
-        info, body, look, stick: { x: 0, y: 0 }, facing: 0, slideUntil: 0, fartReadyAt: 0,
+        info, body, look, stick: { x: 0, y: 0 }, facing: 0, slideUntil: 0, gasUntil: 0,
+        readyAt: { fart: 0, punch: 0, jump: 0 }, airborne: true,
       };
       this.actors.set(info.id, actor);
       this.drop(actor);
@@ -106,19 +119,58 @@ export class Arena {
     if (actor) actor.stick = { x, y };
   }
 
-  fart(id: number): void {
+  press(id: number, button: Button): void {
     const actor = this.actors.get(id);
-    if (!actor || this.time < actor.fartReadyAt) return;
-    // A little short of the phone's own cooldown, so network jitter never eats a press.
-    actor.fartReadyAt = this.time + FART_COOLDOWN_MS / 1000 - 0.15;
+    if (!actor || this.time < actor.readyAt[button]) return;
+    // A little short of the phone's own rest, so network jitter never eats a press.
+    actor.readyAt[button] = this.time + COOLDOWN_MS[button] / 1000 - 0.1;
+    if (button === 'fart') this.fart(actor);
+    else if (button === 'punch') this.punch(actor);
+    else this.jump(actor);
+  }
+
+  private fart(actor: Actor): void {
     actor.slideUntil = this.time + FART_SECONDS;
-    const x = Math.sin(actor.facing);
-    const z = Math.cos(actor.facing);
+    actor.gasUntil = this.time + FART_SECONDS;
     const velocity = actor.body.linvel();
-    actor.body.setLinvel({ x: x * FART_KICK, y: velocity.y + 2.5, z: z * FART_KICK }, true);
-    const at = actor.body.translation();
-    for (let i = 0; i < 7; i++) this.puff(at, -x, -z);
+    actor.body.setLinvel({
+      x: Math.sin(actor.facing) * FART_KICK, y: velocity.y + 2.5, z: Math.cos(actor.facing) * FART_KICK,
+    }, true);
+    for (let i = 0; i < 4; i++) this.gas(actor);
     this.events.farted();
+  }
+
+  private punch(actor: Actor): void {
+    actor.look.punch();
+    this.events.swung();
+    const at = actor.body.translation();
+    for (const other of this.actors.values()) {
+      if (other === actor) continue;
+      const to = other.body.translation();
+      const distance = Math.hypot(to.x - at.x, to.z - at.z) || 0.01;
+      const x = (to.x - at.x) / distance;
+      const z = (to.z - at.z) / distance;
+      if (distance > PUNCH_REACH || Math.abs(to.y - at.y) > 1.5) continue;
+      if (x * Math.sin(actor.facing) + z * Math.cos(actor.facing) < 0.45) continue;
+      other.body.setLinvel({ x: x * PUNCH_SPEED, y: 4, z: z * PUNCH_SPEED }, true);
+      other.slideUntil = this.time + 0.35;
+      for (let i = 0; i < 8; i++) this.gore(to, BLOOD, x, z);
+      for (let i = 0; i < 2; i++) this.gore(to, TOOTH, x, z);
+      this.events.punched();
+    }
+  }
+
+  private jump(actor: Actor): void {
+    if (!this.grounded(actor)) return;
+    const velocity = actor.body.linvel();
+    actor.body.setLinvel({ x: velocity.x, y: JUMP_SPEED, z: velocity.z }, true);
+    actor.airborne = true;
+    this.events.jumped();
+  }
+
+  private grounded(actor: Actor): boolean {
+    const at = actor.body.translation();
+    return at.y > 0.5 && at.y < 1.4 && Math.hypot(at.x, at.z) < RADIUS + 0.3;
   }
 
   run(): void {
@@ -148,8 +200,14 @@ export class Arena {
         continue;
       }
       if (Math.hypot(stick.x, stick.y) > 0) actor.facing = Math.atan2(stick.x, stick.y);
+      if (this.time < actor.gasUntil) this.gas(actor);
+      const grounded = this.grounded(actor);
+      if (!grounded) actor.airborne = true;
+      else if (actor.airborne && velocity.y <= 0.1) {
+        actor.airborne = false;
+        this.events.landed();
+      }
       if (this.time < actor.slideUntil) continue;
-      const grounded = at.y > 0.5 && at.y < 1.4 && Math.hypot(at.x, at.z) < RADIUS + 0.3;
       const dx = stick.x * RUN_SPEED - velocity.x;
       const dz = stick.y * RUN_SPEED - velocity.z;
       const change = Math.hypot(dx, dz);
@@ -183,28 +241,49 @@ export class Arena {
     actor.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
 
-  private puff(at: { x: number; y: number; z: number }, x: number, z: number): void {
-    if (this.puffs.length >= PUFFS) this.puffs.shift();
-    const spread = () => (Math.random() - 0.5) * 2.5;
-    this.puffs.push({
-      life: 1,
-      size: 0.25 + Math.random() * 0.35,
-      position: new THREE.Vector3(at.x + x * 0.7, at.y - 0.3, at.z + z * 0.7),
-      velocity: new THREE.Vector3(x * 3 + spread(), 0.8 + Math.random(), z * 3 + spread()),
+  /** One puff of gas, right where it leaves the body. */
+  private gas(actor: Actor): void {
+    const at = actor.body.translation();
+    const x = -Math.sin(actor.facing);
+    const z = -Math.cos(actor.facing);
+    const spread = () => (Math.random() - 0.5) * 1.6;
+    this.puff({
+      life: 1, size: 0.22 + Math.random() * 0.2, color: GAS, heavy: false,
+      position: new THREE.Vector3(at.x + x * 0.45, at.y - 0.4, at.z + z * 0.45),
+      velocity: new THREE.Vector3(x * 1.5 + spread(), 0.5 + Math.random(), z * 1.5 + spread()),
     });
+  }
+
+  private gore(at: { x: number; y: number; z: number }, color: THREE.Color, x: number, z: number): void {
+    const spread = () => (Math.random() - 0.5) * 5;
+    this.puff({
+      life: 1, size: 0.1 + Math.random() * 0.13, color, heavy: true,
+      position: new THREE.Vector3(at.x, at.y + 0.5, at.z),
+      velocity: new THREE.Vector3(x * 3 + spread(), 4 + Math.random() * 4, z * 3 + spread()),
+    });
+  }
+
+  private puff(puff: Puff): void {
+    if (this.puffs.length >= PUFFS) this.puffs.shift();
+    this.puffs.push(puff);
   }
 
   private drawPuffs(passed: number): void {
     const matrix = new THREE.Matrix4();
     this.puffs = this.puffs.filter((p) => (p.life -= passed * 1.1) > 0);
     this.puffs.forEach((p, i) => {
-      p.velocity.multiplyScalar(1 - passed * 2);
+      if (p.heavy) p.velocity.y -= 22 * passed;
+      else p.velocity.multiplyScalar(1 - passed * 2);
       p.position.addScaledVector(p.velocity, passed);
-      const size = p.size * Math.sin(Math.PI * Math.min(1, p.life + 0.15)) * 1.6;
+      // Gas is visible from the first frame, swells, then fades to nothing.
+      const swell = p.heavy ? 1 : Math.min(1, p.life * 2.5) * (2.1 - p.life);
+      const size = p.size * swell;
       this.puffMesh.setMatrixAt(i, matrix.makeScale(size, size, size).setPosition(p.position));
+      this.puffMesh.setColorAt(i, p.color);
     });
     this.puffMesh.count = this.puffs.length;
     this.puffMesh.instanceMatrix.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   /** A plate floating over a giant toilet. */

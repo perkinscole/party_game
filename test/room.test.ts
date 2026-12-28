@@ -130,6 +130,9 @@ test('moves are limited to the stick range and bad messages are ignored', async 
   client.ws.send('not json');
   client.send({ t: 'move', x: 99, y: 'up' });
   assert.deepEqual(await big.next(), { t: 'move', id: reply.id, x: 1, y: 0 });
+  client.send({ t: 'press', button: 'explode' });
+  client.send({ t: 'press', button: 'punch' });
+  assert.deepEqual(await big.next(), { t: 'press', id: reply.id, button: 'punch' });
 });
 
 test('the host can remove a player', async () => {

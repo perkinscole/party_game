@@ -4,6 +4,7 @@ import type { PlayerInfo } from '../../shared/protocol.ts';
 const INK = '#1d1326';
 const HEAD_Y = 0.42;
 const HEAD_R = 0.68;
+const PUNCH_SECONDS = 0.3;
 
 const headShape = new THREE.SphereGeometry(HEAD_R, 32, 24);
 const bodyShape = new THREE.SphereGeometry(0.46, 24, 16);
@@ -31,6 +32,8 @@ export class Character {
   private hands: THREE.Mesh[] = [];
   private info: PlayerInfo;
   private stride = Math.random() * 6;
+  private punchLeft = 0;
+  private punchHand = 0;
 
   constructor(info: PlayerInfo) {
     this.info = info;
@@ -91,11 +94,24 @@ export class Character {
       foot.position.z = 0.05 + swing * side * 0.35;
       foot.position.y = -0.8 + Math.max(0, Math.cos(this.stride) * side) * effort * 0.2;
     });
-    this.hands.forEach((hand, i) => { hand.position.z = 0.1 - swing * (i ? 1 : -1) * 0.35; });
+    this.punchLeft = Math.max(0, this.punchLeft - passed);
+    const reach = Math.sin((this.punchLeft / PUNCH_SECONDS) * Math.PI);
+    this.hands.forEach((hand, i) => {
+      const side = i ? 1 : -1;
+      const out = i === this.punchHand ? reach : 0;
+      hand.position.set(side * (0.58 - out * 0.4), -0.25 + out * 0.2, 0.1 - swing * side * 0.35 + out * 1.3);
+      hand.scale.setScalar(1 + out * 1.1);
+    });
     this.figure.rotation.z = Math.sin(this.stride) * 0.12 * effort;
     this.figure.rotation.x = effort * 0.14;
     const breath = Math.sin(this.stride) * 0.02 * (1 - effort);
     this.figure.scale.set(1 - breath, 1 + breath, 1 - breath);
+  }
+
+  /** Throws a fist, swapping hands each time. */
+  punch(): void {
+    this.punchLeft = PUNCH_SECONDS;
+    this.punchHand = 1 - this.punchHand;
   }
 
   dispose(): void {

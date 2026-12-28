@@ -1,8 +1,8 @@
 import {
-  CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES,
+  BUTTONS, CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES,
 } from '../../shared/protocol.ts';
 import type { PhoneToServer, ServerToPhone } from '../../shared/protocol.ts';
-import { FART_COOLDOWN_MS } from '../../shared/tuning.ts';
+import { COOLDOWN_MS } from '../../shared/tuning.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const joinForm = $<HTMLFormElement>('join');
@@ -14,7 +14,6 @@ const pad = $('pad');
 const statusText = $('status');
 const stick = $('stick');
 const knob = $('knob');
-const fart = $('fart');
 const over = $('over');
 
 // Private browsing can refuse storage. The game still works, but a reload loses the player.
@@ -233,15 +232,17 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
   });
 }
 
-let fartReadyAt = 0;
-fart.addEventListener('pointerdown', () => {
-  if (performance.now() < fartReadyAt) return;
-  fartReadyAt = performance.now() + FART_COOLDOWN_MS;
-  send({ t: 'fart' });
-  navigator.vibrate?.(60);
-  fart.classList.add('resting');
-  setTimeout(() => fart.classList.remove('resting'), FART_COOLDOWN_MS);
-});
+for (const button of BUTTONS) {
+  let readyAt = 0;
+  $(button).addEventListener('pointerdown', () => {
+    if (performance.now() < readyAt) return;
+    readyAt = performance.now() + COOLDOWN_MS[button];
+    send({ t: 'press', button });
+    navigator.vibrate?.(button === 'fart' ? 60 : 25);
+    $(button).classList.add('resting');
+    setTimeout(() => $(button).classList.remove('resting'), COOLDOWN_MS[button]);
+  });
+}
 
 // iPhones otherwise zoom on a double tap or pinch in the middle of a fight.
 for (const type of ['gesturestart', 'dblclick', 'contextmenu']) {

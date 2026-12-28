@@ -23,7 +23,10 @@ for (let i = 0; i < count; i++) {
     setInterval(() => {
       angle += (Math.random() - 0.5) * 1.6;
       send({ t: 'move', x: Math.cos(angle) * 0.8, y: Math.sin(angle) * 0.8 });
-      if (Math.random() < 0.05) send({ t: 'fart' });
+      const roll = Math.random();
+      if (roll < 0.05) send({ t: 'press', button: 'fart' });
+      else if (roll < 0.2) send({ t: 'press', button: 'punch' });
+      else if (roll < 0.26) send({ t: 'press', button: 'jump' });
     }, 150);
   });
 }

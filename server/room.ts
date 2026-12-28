@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES, MAX_NAME, MAX_PLAYERS,
+  BUTTONS, CLOSE_KICKED, CLOSE_REPLACED, FACE_PREFIX, MAX_FACE_BYTES, MAX_NAME, MAX_PLAYERS,
 } from '../shared/protocol.ts';
 import type {
   HostToServer, PhoneToServer, PlayerInfo, ServerToHost, ServerToPhone,
@@ -88,8 +88,8 @@ export class Room {
     if (!player) return;
     if (msg.t === 'move') {
       this.toHost({ t: 'move', id: player.id, x: axis(msg.x), y: axis(msg.y) });
-    } else if (msg.t === 'fart') {
-      this.toHost({ t: 'fart', id: player.id });
+    } else if (msg.t === 'press' && BUTTONS.includes(msg.button)) {
+      this.toHost({ t: 'press', id: player.id, button: msg.button });
     }
   }
 

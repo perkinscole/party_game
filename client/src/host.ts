@@ -2,7 +2,9 @@ import QRCode from 'qrcode';
 import type { HostToServer, PlayerInfo, ServerToHost } from '../../shared/protocol.ts';
 import { CLOSE_REPLACED, MAX_PLAYERS } from '../../shared/protocol.ts';
 import { Arena } from './arena.ts';
-import { playFart, playSplash, unlockSound } from './sound.ts';
+import {
+  onSoundReady, playFart, playJoin, playJump, playLand, playPunch, playSplash, playSwing, toggleMusic, unlockSound,
+} from './sound.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -12,6 +14,10 @@ const arena = await Arena.create($<HTMLCanvasElement>('view'), {
     send({ t: 'fell', id });
   },
   farted: playFart,
+  swung: playSwing,
+  punched: playPunch,
+  jumped: playJump,
+  landed: playLand,
 });
 
 const players = new Map<number, PlayerInfo>();
@@ -48,6 +54,7 @@ function receive(msg: ServerToHost): void {
       showRoster();
       break;
     case 'player':
+      if (!players.has(msg.player.id)) playJoin();
       players.set(msg.player.id, msg.player);
       arena.set(msg.player);
       showRoster();
@@ -60,8 +67,8 @@ function receive(msg: ServerToHost): void {
     case 'move':
       arena.move(msg.id, msg.x, msg.y);
       break;
-    case 'fart':
-      arena.fart(msg.id);
+    case 'press':
+      arena.press(msg.id, msg.button);
       break;
   }
 }
@@ -89,10 +96,12 @@ function showRoster(): void {
   }));
 }
 
+onSoundReady(() => { $('sound').hidden = true; });
 addEventListener('pointerdown', unlockSound);
 addEventListener('keydown', (event) => {
   unlockSound();
   if (event.key.toLowerCase() === 'h' && !event.repeat) document.body.classList.toggle('hide-lobby');
+  if (event.key.toLowerCase() === 'm' && !event.repeat) toggleMusic();
 });
 
 connect();

@@ -29,3 +29,9 @@ body.hide-lobby #lobby, body.hide-lobby #keys { display: none; }
   position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 24px 32px;
   background: #e0245e; border: 5px solid #1d1326; border-radius: 26px; font-size: 1.6em;
 }
+#sound {
+  position: fixed; left: 0; right: 0; bottom: 4.6vw; margin: auto; width: fit-content; padding: .4em 1.2em; cursor: pointer;
+  font: inherit; font-size: 1.5em; color: #1d1326; background: #ffd23f; border: 5px solid #1d1326; border-radius: 999px;
+  animation: nudge 1s infinite alternate;
+}
+@keyframes nudge { to { transform: scale(1.08); } }

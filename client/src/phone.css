@@ -47,12 +47,18 @@ label { display: block; }
 #knob {
   position: absolute; inset: 27%; border-radius: 50%; background: var(--ink); pointer-events: none;
 }
-#fart {
-  position: absolute; right: max(6vw, env(safe-area-inset-right)); bottom: max(13vh, env(safe-area-inset-bottom));
-  width: min(36vw, 46vh); aspect-ratio: 1; padding: 0; border-width: 5px; border-radius: 50%;
-  background: #7ed957; font-size: min(8vw, 34px); touch-action: none;
+#buttons {
+  position: absolute; right: max(4vw, env(safe-area-inset-right)); bottom: max(9vh, env(safe-area-inset-bottom));
+  width: min(44vw, 74vh); display: grid; grid-template-columns: 1fr 1fr; gap: min(2.5vw, 14px);
 }
-#fart.resting { opacity: .45; }
+#buttons button {
+  aspect-ratio: 1; padding: 0; border-width: 5px; border-radius: 50%;
+  font-size: min(4.4vw, 7.4vh, 26px); touch-action: none;
+}
+#jump { background: #6fd3ff; }
+#punch { background: #ff8a3d; }
+#buttons #fart { grid-column: span 2; aspect-ratio: 1.9; border-radius: 999px; background: #7ed957; font-size: min(8vw, 13vh, 40px); }
+#buttons .resting { opacity: .45; }
 body.hit { animation: hit .5s; }
 @keyframes hit { from { background: #d40000; } }
 

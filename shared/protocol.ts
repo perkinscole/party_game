@@ -9,6 +9,9 @@ export const FACE_PREFIX = 'data:image/png;base64,';
 export const CLOSE_REPLACED = 4001;
 export const CLOSE_KICKED = 4002;
 
+export const BUTTONS = ['fart', 'punch', 'jump'] as const;
+export type Button = (typeof BUTTONS)[number];
+
 export interface PlayerInfo {
   id: number;
   name: string;
@@ -20,7 +23,7 @@ export interface PlayerInfo {
 export type PhoneToServer =
   | { t: 'join'; code: string; name?: string; face?: string; token?: string }
   | { t: 'move'; x: number; y: number }
-  | { t: 'fart' };
+  | { t: 'press'; button: Button };
 
 export type ServerToPhone =
   | { t: 'joined'; id: number; token: string; name: string; color: string }
@@ -36,4 +39,4 @@ export type ServerToHost =
   | { t: 'player'; player: PlayerInfo }
   | { t: 'left'; id: number }
   | { t: 'move'; id: number; x: number; y: number }
-  | { t: 'fart'; id: number };
+  | { t: 'press'; id: number; button: Button };
