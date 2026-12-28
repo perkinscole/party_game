@@ -21,6 +21,7 @@ class Client {
     this.ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers });
     this.ws.on('message', (data) => {
       const msg = JSON.parse(data.toString());
+      if (msg.t === 'show' || msg.t === 'screen') return; // Covered by show.test.ts.
       const next = this.waiting.shift();
       if (next) next(msg);
       else this.queue.push(msg);
@@ -50,7 +51,7 @@ async function host(): Promise<Client> {
 }
 
 async function start(): Promise<void> {
-  room = new Room('ABCD', ['http://192.168.1.2:3000']);
+  room = new Room('ABCD', ['http://192.168.1.2:3000'], { prompts: ['Prompt A', 'Prompt B', 'Prompt C'], botAnswers: ['Ham'] });
   server = createApp(room, import.meta.dirname);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -58,6 +59,7 @@ async function start(): Promise<void> {
 }
 async function stop(): Promise<void> {
   for (const c of open.splice(0)) c.ws.terminate();
+  room.close();
   server.close();
   server.closeAllConnections();
   await once(server, 'close');
@@ -130,9 +132,9 @@ test('moves are limited to the stick range and bad messages are ignored', async 
   client.ws.send('not json');
   client.send({ t: 'move', x: 99, y: 'up' });
   assert.deepEqual(await big.next(), { t: 'move', id: reply.id, x: 1, y: 0 });
-  client.send({ t: 'press', button: 'explode' });
-  client.send({ t: 'press', button: 'punch' });
-  assert.deepEqual(await big.next(), { t: 'press', id: reply.id, button: 'punch' });
+  client.send({ t: 'button', button: 'explode', down: true });
+  client.send({ t: 'button', button: 'punch', down: true });
+  assert.deepEqual(await big.next(), { t: 'button', id: reply.id, button: 'punch', down: true });
 });
 
 test('the host can remove a player', async () => {

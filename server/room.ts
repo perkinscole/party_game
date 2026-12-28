@@ -5,6 +5,10 @@ import {
 import type {
   HostToServer, PhoneToServer, PlayerInfo, ServerToHost, ServerToPhone,
 } from '../shared/protocol.ts';
+import { Bot, BOT_NAMES } from './bots.ts';
+import type { Content } from './content.ts';
+import { DEFAULT_TIMES, Show } from './show.ts';
+import type { Times } from './show.ts';
 
 /** The part of a WebSocket the room needs. */
 export interface Socket {
@@ -53,10 +57,26 @@ export class Room {
   private bySocket = new Map<Socket, Player>();
   private host: Socket | null = null;
   private nextId = 1;
+  private show: Show;
+  private content: Content;
 
-  constructor(code: string, urls: string[]) {
+  constructor(code: string, urls: string[], content: Content, times: Times = DEFAULT_TIMES) {
     this.code = code;
     this.urls = urls;
+    this.content = content;
+    this.show = new Show({
+      players: () => [...this.players.values()],
+      toPhone: (id, msg) => {
+        const phone = this.players.get(id)?.socket;
+        if (phone) toPhone(phone, msg);
+      },
+      toHost: (msg) => this.toHost(msg),
+    }, content.prompts, times);
+  }
+
+  /** Stops the timers, so that a finished room does not keep the program alive. */
+  close(): void {
+    this.show.stop();
   }
 
   setHost(socket: Socket): void {
@@ -67,14 +87,23 @@ export class Room {
       t: 'room', code: this.code, urls: this.urls,
       players: [...this.players.values()].map(info),
     });
+    this.show.hostArrived();
   }
 
   fromHost(socket: Socket, msg: HostToServer): void {
     if (socket !== this.host) return;
+    switch (msg.t) {
+      case 'addBot': return this.addBot();
+      case 'start': return this.show.start();
+      case 'skip': return this.show.skip();
+      case 'stop': return this.show.stop();
+      case 'brawlOver': return this.show.brawlOver(msg);
+    }
     const player = this.players.get(msg.id);
     if (!player) return;
     if (msg.t === 'fell') {
       if (player.socket) toPhone(player.socket, { t: 'fell' });
+      this.show.fell(player.id);
     } else if (msg.t === 'kick') {
       const phone = player.socket;
       this.remove(player);
@@ -88,8 +117,12 @@ export class Room {
     if (!player) return;
     if (msg.t === 'move') {
       this.toHost({ t: 'move', id: player.id, x: axis(msg.x), y: axis(msg.y) });
-    } else if (msg.t === 'press' && BUTTONS.includes(msg.button)) {
-      this.toHost({ t: 'press', id: player.id, button: msg.button });
+    } else if (msg.t === 'button' && BUTTONS.includes(msg.button)) {
+      this.toHost({ t: 'button', id: player.id, button: msg.button, down: msg.down === true });
+    } else if (msg.t === 'answer') {
+      this.show.answer(player.id, msg.key, msg.text);
+    } else if (msg.t === 'vote') {
+      this.show.vote(player.id, msg.key, msg.choice);
     }
   }
 
@@ -105,6 +138,14 @@ export class Room {
     player.connected = false;
     player.lostAt = Date.now();
     this.toHost({ t: 'player', player: info(player) });
+    this.show.playersChanged();
+  }
+
+  private addBot(): void {
+    if (this.players.size >= MAX_PLAYERS) return;
+    const taken = new Set([...this.players.values()].map((p) => p.name));
+    const name = BOT_NAMES.find((n) => !taken.has(n)) ?? 'Bot';
+    this.add(name, '', new Bot(this, this.content.botAnswers), true);
   }
 
   private join(socket: Socket, msg: Extract<PhoneToServer, { t: 'join' }>): void {
@@ -133,13 +174,18 @@ export class Room {
     if (this.players.size >= MAX_PLAYERS && !this.freeSeat()) {
       return refuse(`The game is full (${MAX_PLAYERS} players).`);
     }
+    this.add(name, cleanFace(msg.face), socket, false);
+  }
+
+  private add(name: string, face: string, socket: Socket, bot: boolean): void {
     const used = new Set([...this.players.values()].map((p) => p.color));
     const player: Player = {
       id: this.nextId++,
       token: randomUUID(),
       name,
       color: COLORS.find((c) => !used.has(c))!,
-      face: cleanFace(msg.face),
+      face,
+      bot,
       connected: true,
       socket: null,
       lostAt: 0,
@@ -156,10 +202,16 @@ export class Room {
       t: 'joined', id: player.id, token: player.token, name: player.name, color: player.color,
     });
     this.toHost({ t: 'player', player: info(player) });
+    this.show.arrived(player.id);
   }
 
-  /** Gives away the seat of whoever has been disconnected longest. */
+  /** Gives away the seat of a bot, or else of whoever has been disconnected longest. */
   private freeSeat(): boolean {
+    const bot = [...this.players.values()].find((p) => p.bot);
+    if (bot) {
+      this.remove(bot);
+      return true;
+    }
     const gone = [...this.players.values()].filter((p) => !p.connected);
     if (gone.length === 0) return false;
     this.remove(gone.reduce((a, b) => (a.lostAt <= b.lostAt ? a : b)));
@@ -170,6 +222,7 @@ export class Room {
     this.players.delete(player.id);
     if (player.socket) this.bySocket.delete(player.socket);
     this.toHost({ t: 'left', id: player.id });
+    this.show.playersChanged();
   }
 
   private toHost(msg: ServerToHost): void {
@@ -181,6 +234,6 @@ function toPhone(socket: Socket, msg: ServerToPhone): void {
   socket.send(JSON.stringify(msg));
 }
 
-function info({ id, name, color, face, connected }: Player): PlayerInfo {
-  return { id, name, color, face, connected };
+function info({ id, name, color, face, connected, bot }: Player): PlayerInfo {
+  return { id, name, color, face, connected, bot };
 }

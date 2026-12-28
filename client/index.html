@@ -29,8 +29,24 @@
   <div id="buttons">
     <button type="button" id="jump">JUMP</button>
     <button type="button" id="punch">PUNCH</button>
-    <button type="button" id="fart">FART</button>
+    <button type="button" id="fart"><span id="gas"></span><b>HOLD TO FART</b></button>
   </div>
+</main>
+
+<main id="wait" class="page" hidden><p id="wait-text"></p></main>
+
+<form id="write" class="page" autocomplete="off" hidden>
+  <div class="clock"><i></i></div>
+  <p id="write-count" class="hint"></p>
+  <p id="write-prompt" class="prompt"></p>
+  <textarea id="answer" rows="2" maxlength="60" aria-label="Your answer"></textarea>
+  <button type="submit" class="big">Send</button>
+</form>
+
+<main id="vote" class="page" hidden>
+  <div class="clock"><i></i></div>
+  <p id="vote-prompt" class="prompt"></p>
+  <div id="options"></div>
 </main>
 
 <section id="over" hidden><p id="over-text"></p><button type="button" id="again">Join again</button></section>

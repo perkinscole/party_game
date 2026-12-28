@@ -31,11 +31,12 @@ function fade(ctx: AudioContext, loud: number, seconds: number): GainNode {
   return gain;
 }
 
-export function playFart(): void {
+/** Power runs from 0 for a squeak to 1 for a disaster. */
+export function playFart(power: number): void {
   if (audio?.state !== 'running') return;
   const now = audio.currentTime;
-  const seconds = 0.2 + Math.random() * 0.45;
-  const pitch = 65 + Math.random() * 70;
+  const seconds = 0.15 + power * 0.6 + Math.random() * 0.15;
+  const pitch = 135 - power * 80 + Math.random() * 25;
 
   const buzz = audio.createOscillator();
   buzz.type = 'sawtooth';
@@ -54,7 +55,7 @@ export function playFart(): void {
   muffle.type = 'lowpass';
   muffle.frequency.value = 500 + Math.random() * 500;
   muffle.Q.value = 6;
-  buzz.connect(muffle).connect(fade(audio, 0.22, seconds));
+  buzz.connect(muffle).connect(fade(audio, 0.14 + power * 0.14, seconds));
   for (const node of [buzz, flutter]) {
     node.start(now);
     node.stop(now + seconds);
@@ -123,21 +124,58 @@ export function playJoin(): void {
   setTimeout(() => slide('square', 495, 660, 0.1, 0.25), 110);
 }
 
-// ---- Lobby music: a drunk tuba and a kazoo ----
+// ---- Music: one tune for each setting ----
 
-const BEAT_S = 60 / 126 / 2;
-// Half-beats, as notes on the piano. 0 is a rest.
-const TUBA = [36, 0, 43, 0, 36, 0, 43, 0, 41, 0, 48, 0, 41, 0, 48, 0, 43, 0, 38, 0, 43, 0, 38, 0, 36, 0, 43, 0, 36, 35, 34, 33];
-const KAZOO = [60, 0, 64, 67, 0, 67, 66, 67, 69, 0, 65, 0, 60, 0, 0, 0, 62, 0, 65, 71, 0, 71, 70, 71, 72, 0, 67, 64, 60, 0, 0, 0];
+interface Tune {
+  /** Seconds per step. */
+  step: number;
+  bass: number[];
+  lead: number[];
+  sound: OscillatorType;
+  loud: number;
+  /** How long notes ring, in steps. */
+  ring: number;
+  /** Notes slide up from this fraction of their pitch. */
+  slur: number;
+}
+
+// Notes are numbered as on a piano, and 0 is a rest.
+const TUNES = {
+  // A drunk tuba and a kazoo.
+  island: {
+    step: 60 / 126 / 2, sound: 'sawtooth', loud: 0.028, ring: 0.85, slur: 0.94,
+    bass: [36, 0, 43, 0, 36, 0, 43, 0, 41, 0, 48, 0, 41, 0, 48, 0, 43, 0, 38, 0, 43, 0, 38, 0, 36, 0, 43, 0, 36, 35, 34, 33],
+    lead: [60, 0, 64, 67, 0, 67, 66, 67, 69, 0, 65, 0, 60, 0, 0, 0, 62, 0, 65, 71, 0, 71, 70, 71, 72, 0, 67, 64, 60, 0, 0, 0],
+  },
+  // A polite waltz on a harpsichord.
+  dinner: {
+    step: 60 / 108 / 2, sound: 'square', loud: 0.022, ring: 1.6, slur: 1,
+    bass: [45, 0, 52, 0, 52, 0, 44, 0, 52, 0, 52, 0, 43, 0, 50, 0, 50, 0, 40, 0, 47, 0, 47, 0],
+    lead: [76, 0, 72, 74, 76, 0, 71, 0, 68, 71, 76, 0, 74, 0, 71, 72, 74, 0, 71, 69, 68, 0, 64, 0],
+  },
+  // A nervous sprint.
+  bathroom: {
+    step: 60 / 168 / 2, sound: 'sawtooth', loud: 0.022, ring: 0.6, slur: 0.97,
+    bass: [40, 40, 0, 40, 43, 0, 40, 0, 40, 40, 0, 40, 46, 45, 43, 0],
+    lead: [64, 0, 67, 0, 70, 69, 67, 0, 64, 0, 67, 0, 76, 75, 70, 67],
+  },
+} satisfies Record<string, Tune>;
 
 let music: GainNode | null = null;
 let musicOn = true;
+let tune: Tune = TUNES.island;
 let nextNote = 0;
 let noteIndex = 0;
 
 export function toggleMusic(): void {
   musicOn = !musicOn;
   if (audio && music) music.gain.setTargetAtTime(musicOn ? 1 : 0, audio.currentTime, 0.05);
+}
+
+export function playTune(name: keyof typeof TUNES): void {
+  if (tune === TUNES[name]) return;
+  tune = TUNES[name];
+  noteIndex = 0;
 }
 
 function startMusic(): void {
@@ -151,27 +189,28 @@ function startMusic(): void {
     if (!audio) return;
     if (nextNote < audio.currentTime) nextNote = audio.currentTime + 0.05;
     while (nextNote < audio.currentTime + 0.4) {
-      note(TUBA[noteIndex], nextNote, 'triangle', 0.2, 0.9);
-      note(KAZOO[noteIndex], nextNote, 'sawtooth', 0.028, 0.8);
-      noteIndex = (noteIndex + 1) % TUBA.length;
-      nextNote += BEAT_S;
+      note(tune.bass[noteIndex], nextNote, 'triangle', 0.18);
+      note(tune.lead[noteIndex], nextNote, tune.sound, tune.loud);
+      noteIndex = (noteIndex + 1) % tune.bass.length;
+      nextNote += tune.step;
     }
   }, 100);
 }
 
-function note(key: number, at: number, type: OscillatorType, loud: number, length: number): void {
+function note(key: number, at: number, type: OscillatorType, loud: number): void {
   if (!key || !audio || !music) return;
   const tone = audio.createOscillator();
   tone.type = type;
   const pitch = 440 * 2 ** ((key - 69) / 12);
-  // Sliding up into every note is what makes the band sound drunk.
-  tone.frequency.setValueAtTime(pitch * 0.94, at);
+  const seconds = tune.step * tune.ring;
+  // Sliding up into every note is what makes the lobby band sound drunk.
+  tone.frequency.setValueAtTime(pitch * tune.slur, at);
   tone.frequency.linearRampToValueAtTime(pitch, at + 0.05);
   const gain = audio.createGain();
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(loud, at + 0.02);
-  gain.gain.linearRampToValueAtTime(0, at + BEAT_S * length);
+  gain.gain.linearRampToValueAtTime(0, at + seconds);
   tone.connect(gain).connect(music);
   tone.start(at);
-  tone.stop(at + BEAT_S);
+  tone.stop(at + seconds);
 }

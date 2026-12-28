@@ -9,7 +9,6 @@
   "scripts": {
     "start": "npm run build && node build/main.js",
     "build": "vite build --logLevel warn && vite build --config vite.server.config.ts --logLevel warn",
-    "bots": "node build/bots.js",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },

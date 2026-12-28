@@ -35,3 +35,61 @@ body.hide-lobby #lobby, body.hide-lobby #keys { display: none; }
   animation: nudge 1s infinite alternate;
 }
 @keyframes nudge { to { transform: scale(1.08); } }
+
+#lobby button, #corner button {
+  font: inherit; color: #1d1326; background: #ffd23f; border: 4px solid #1d1326; border-radius: 16px;
+  padding: .35em .9em; cursor: pointer;
+}
+#lobby button { width: 100%; }
+#lobby button:disabled { opacity: .4; cursor: default; }
+#lobby #add-bot { background: #fff; font-size: .8em; }
+body.playing #lobby, body.playing #keys, body.playing #sound { display: none; }
+#corner { position: fixed; left: 1.5vw; bottom: 1.2vw; display: flex; gap: 10px; align-items: center; font-size: .75em; }
+#corner span { background: rgb(29 19 38 / .8); border-radius: 999px; padding: 6px 14px; }
+
+#stage {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2.4vh; padding: 5vh 16vw; text-align: center; background: rgb(43 16 48 / .86);
+}
+#stage h1 { margin: 0; font-size: 6.4vw; line-height: 1; color: #ffd23f; -webkit-text-stroke: .12em #1d1326; paint-order: stroke fill; }
+#stage > p { font-size: 1.5vw; }
+#stage h2 { margin: 0; font-size: 3.1vw; line-height: 1.15; overflow-wrap: anywhere; }
+#stage .rules { font-size: 1.9vw; font-weight: 600; max-width: 46vw; }
+#stage .timer { font-size: 3.4vw; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: .6vw; justify-content: center; }
+.chip { color: #1d1326; border: 3px solid #1d1326; border-radius: 999px; padding: .1em .7em; }
+.answers { display: flex; gap: 2vw; justify-content: center; align-items: stretch; width: 100%; }
+.answer {
+  flex: 1 1 0; max-width: 30vw; display: flex; flex-direction: column; justify-content: center; gap: 1vh;
+  padding: 2vw; background: #fff; color: #1d1326; border: 6px solid #1d1326; border-radius: 28px;
+}
+.answer p.text { font-size: 2.3vw; line-height: 1.15; overflow-wrap: anywhere; }
+.answer.winner { background: #ffd23f; transform: rotate(-2deg) scale(1.05); }
+.answer .worth { font-size: 1.5vw; }
+.answer .chips { font-size: .8em; }
+.stamp { color: #ff3b4e; font-size: 4.6vw; transform: rotate(-6deg); -webkit-text-stroke: .12em #fff; paint-order: stroke fill; }
+.scores { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); gap: 1vh 3vw; font-size: 1.7vw; }
+.score { display: grid; grid-template-columns: 1.6em 9em 4em 13em; gap: .6em; align-items: center; text-align: left; }
+.score .total { text-align: right; }
+.score .gain { color: #a6e84f; font-size: .72em; line-height: 1.15; }
+#banner {
+  position: fixed; left: 0; right: 0; top: 13vh; text-align: center; font-size: 4vw; line-height: 1.1;
+  -webkit-text-stroke: .14em #1d1326; paint-order: stroke fill; pointer-events: none;
+}
+#stage .pays { font-size: 1.6vw; color: #a6e84f; }
+#stage.bathroom { background: rgb(18 60 54 / .84); }
+
+/* Polite Company happens above the table, so the guests stay in view. */
+#stage.dinner { justify-content: flex-start; padding-top: 4vh; font-family: Georgia, "Times New Roman", serif;
+  background: linear-gradient(rgb(30 8 14 / .82) 45%, rgb(30 8 14 / 0) 68%); }
+#stage.dinner h1 { color: #f3dfae; font-weight: 400; font-style: italic; font-size: 5vw; -webkit-text-stroke: 0; }
+#stage.dinner h2 { font-weight: 400; font-size: 2.7vw; }
+#stage.dinner.scores { justify-content: center; background: rgb(30 8 14 / .84); }
+#stage.dinner .answer { background: #fbf6ea; border: 3px double #a8793a; border-radius: 6px; padding: 1.4vw; }
+#stage.dinner .answer p.text { font-weight: 400; font-size: 2.1vw; }
+#stage.dinner .answer.winner { background: #f7e2a4; transform: scale(1.05); }
+#stage.dinner .stamp { font-size: 2.6vw; font-style: italic; transform: none; color: #f7e2a4; -webkit-text-stroke: 0; }
+#stage.dinner .timer { font-size: 2.6vw; }
+/* Cards carry the names and money themselves. */
+#stage:not([hidden]) ~ #roster { display: none; }
+
